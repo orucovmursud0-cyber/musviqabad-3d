@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Müşviqabad 3D - Tam Prototip</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #87ceeb; font-family: sans-serif; }
+    #info {
+      position: fixed; top: 10px; left: 10px;
+      background: rgba(0, 0, 0, 0.6); color: #fff;
+      padding: 8px 12px; border-radius: 8px; font-size: 13px;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <div id="info">Müşviqabad 3D Prototip: İdarəetmə W/A/S/D və ya Ox düymələri</div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.Fog(0x87ceeb, 80, 260);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    document.body.appendChild(renderer.domElement);
+
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(50, 90, 40);
+    scene.add(sun);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(360, 360),
+      new THREE.MeshStandardMaterial({ color: 0xb8a98a })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42 });
+    const roads = [
+      { w: 12, d: 340, x: 0, z: 0 },
+      { w: 340, d: 10, x: 0, z: 0 },
+      { w: 7, d: 180, x: -45, z: 0 },
+      { w: 7, d: 180, x: 45, z: 0 },
+      { w: 100, d: 6, x: 0, z: 55 },
+      { w: 100, d: 6, x: 0, z: -55 }
+    ];
+    roads.forEach(r => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(r.w, r.d), roadMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(r.x, 0.02, r.z);
+      scene.add(m);
+    });
+
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf4f4f4 });
+    for (let z = -160; z <= 160; z += 12) {
+      if (Math.abs(z) < 8) continue;
+      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 5), stripeMat);
+      stripe.rotation.x = -Math.PI / 2;
+      stripe.position.set(0, 0.04, z);
+      scene.add(stripe);
+    }
+
+    const bldgColors = [0xd8cfc2, 0xc7c2ba, 0xe2d6c3, 0xbec4c8];
+    const blocks = [
+      [-22, -26, 12, 16, 18], [-22, -78, 14, 14, 20], [-22, 26, 12, 18, 18], [-22, 78, 14, 15, 18],
+      [22, -26, 12, 15, 18], [22, -78, 14, 18, 18], [22, 26, 12, 14, 18], [22, 78, 14, 16, 20],
+      [-65, -30, 14, 12, 14], [-65, 30, 14, 10, 14], [-65, -70, 12, 9, 12], [-65, 70, 12, 11, 12],
+      [65, -30, 14, 12, 14], [65, 30, 14, 11, 14], [65, -70, 12, 10, 12], [65, 70, 12, 9, 12]
+    ];
+    blocks.forEach(([x, z, w, h, d], i) => {
+      const mat = new THREE.MeshStandardMaterial({ color: bldgColors[i % bldgColors.length] });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      b.position.set(x, h / 2, z);
+      scene.add(b);
+    });
+
+    function createCar(colorHex) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 1.0, 4.2),
+        new THREE.MeshStandardMaterial({ color: colorHex })
+      );
+      body.position.y = 0.8;
+      g.add(body);
+
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.8, 0.8, 2.0),
+        new THREE.MeshStandardMaterial({ color: 0xf2f4f7 })
+      );
+      cabin.position.set(0, 1.6, -0.2);
+      g.add(cabin);
+      return g;
+    }
+
+    const playerCar = createCar(0xd93829);
+    playerCar.position.set(3, 0, 15);
+    scene.add(playerCar);
+
+    const traffic = [
+      { mesh: createCar(0x2563eb), axis: 'z', lane: -3, pos: -120, speed: 0.35, limit: 150 },
+      { mesh: createCar(0xeab308), axis: 'z', lane: 3, pos: 110, speed: -0.28, limit: 150 },
+      { mesh: createCar(0x16a34a), axis: 'x', lane: -2.5, pos: -130, speed: 0.32, limit: 150 },
+      { mesh: createCar(0xffffff), axis: 'x', lane: 2.5, pos: 120, speed: -0.30, limit: 150 }
+    ];
+    traffic.forEach(t => {
+      if (t.axis === 'z') {
+        t.mesh.position.set(t.lane, 0, t.pos);
+        t.mesh.rotation.y = t.speed > 0 ? 0 : Math.PI;
+      } else {
+        t.mesh.position.set(t.pos, 0, t.lane);
+        t.mesh.rotation.y = t.speed > 0 ? Math.PI / 2 : -Math.PI / 2;
+      }
+      scene.add(t.mesh);
+    });
+
+    const plane = new THREE.Group();
+    const fuselage = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 1.2, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+    );
+    const wings = new THREE.Mesh(
+      new THREE.BoxGeometry(9, 0.3, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+    );
+    const tail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 2.0, 1.6),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+    );
+    tail.position.set(0, 1.0, -3.2);
+    plane.add(fuselage, wings, tail);
+    scene.add(plane);
+
+    const keys = {};
+    window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+    window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+    let speed = 0;
+    let planeAngle = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      if (keys['w'] || keys['arrowup']) speed += 0.018;
+      else if (keys['s'] || keys['arrowdown']) speed -= 0.018;
+      else speed *= 0.94;
+
+      speed = Math.max(-0.4, Math.min(0.7, speed));
+
+      if (Math.abs(speed) > 0.01) {
+        const turn = (keys['a'] || keys['arrowleft'] ? 1 : 0) - (keys['d'] || keys['arrowright'] ? 1 : 0);
+        playerCar.rotation.y += turn * 0.035 * Math.sign(speed);
+      }
+
+      playerCar.position.x += Math.sin(playerCar.rotation.y) * speed;
+      playerCar.position.z += Math.cos(playerCar.rotation.y) * speed;
+
+      const camOffset = new THREE.Vector3(0, 6.5, -12).applyAxisAngle(new THREE.Vector3(0, 1, 0), playerCar.rotation.y);
+      camera.position.lerp(playerCar.position.clone().add(camOffset), 0.12);
+      camera.lookAt(playerCar.position.x, playerCar.position.y + 1.5, playerCar.position.z);
+
+      traffic.forEach(t => {
+        t.pos += t.speed;
+        if (t.pos > t.limit) t.pos = -t.limit;
+        if (t.pos < -t.limit) t.pos = t.limit;
+        if (t.axis === 'z') t.mesh.position.z = t.pos;
+        else t.mesh.position.x = t.pos;
+      });
+
+      planeAngle += 0.008;
+      plane.position.set(Math.cos(planeAngle) * 75, 48, Math.sin(planeAngle) * 75);
+      plane.rotation.y = -planeAngle;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
