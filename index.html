@@ -118,7 +118,6 @@
     const ambient = new THREE.AmbientLight(0xffffff, 0.72);
     scene.add(ambient);
 
-    // Otlu və yaşıllıqlı səth teksturası
     function makeGrassGroundTexture() {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 256;
@@ -129,13 +128,7 @@
       for (let i = 0; i < 45; i++) {
         ctx.fillStyle = i % 2 === 0 ? '#5c873a' : '#7ea856';
         ctx.beginPath();
-        ctx.arc(
-          Math.random() * 256,
-          Math.random() * 256,
-          14 + Math.random() * 28,
-          0,
-          Math.PI * 2
-        );
+        ctx.arc(Math.random() * 256, Math.random() * 256, 14 + Math.random() * 28, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -194,6 +187,24 @@
       return tex;
     }
 
+    // Kafe / Aptek / Məktəb lövhə teksturası
+    function makeSignTexture(text, bgColor, fgColor) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.strokeStyle = fgColor;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, 248, 56);
+      ctx.fillStyle = fgColor;
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 33);
+      return new THREE.CanvasTexture(c);
+    }
+
     const grassTex = makeGrassGroundTexture();
     const asphaltTex = makeAsphaltTexture();
     const bldgPalette = [
@@ -207,6 +218,10 @@
     const bldgTexList = bldgPalette.map(([w, a]) => makeBuildingTexture(w, a));
     const roofColors = [0x475569, 0x64748b, 0x78350f, 0x334155, 0x3f4e4f, 0x57534e];
 
+    const cafeTex = makeSignTexture('KAFE', '#451a03', '#fde68a');
+    const pharmacyTex = makeSignTexture('APTEK +', '#064e3b', '#6ee7b7');
+    const schoolTex = makeSignTexture('MƏKTƏB', '#1e3a8a', '#bae6fd');
+
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(5200, 5200),
       new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95 })
@@ -219,9 +234,21 @@
 
     const buildingColliders = [];
     const lampHeads = [];
+    const streetLights = [];
     const trafficLights = [];
 
-    function createBuilding(w, h, d, idx) {
+    const streetCoords = [-420, -300, -180, -60, 60, 180, 300, 420];
+    const roadHalfClearance = 11.5; // Yol + səki təhlükəsiz məsafəsi
+
+    function isClearOfRoads(x, z, hw, hd) {
+      for (const s of streetCoords) {
+        if (Math.abs(x - s) < hw + roadHalfClearance) return false;
+        if (Math.abs(z - s) < hd + roadHalfClearance) return false;
+      }
+      return true;
+    }
+
+    function createBuilding(w, h, d, idx, signTex = null) {
       const g = new THREE.Group();
       const wall = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
@@ -236,10 +263,48 @@
       );
       roof.position.y = h + 0.42;
       g.add(roof);
+
+      if (signTex) {
+        const signW = Math.min(w * 0.75, 14);
+        const sign = new THREE.Mesh(
+          new THREE.PlaneGeometry(signW, 2.8),
+          new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.5 })
+        );
+        sign.position.set(0, Math.min(h - 2, 6.5), d / 2 + 0.12);
+        g.add(sign);
+      }
+
       return g;
     }
 
-    // Hündür şam ağacı funksiyası
+    // Kiçik həyət evi
+    function createCottage(w, h, d, idx) {
+      const g = new THREE.Group();
+      const wall = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: bldgPalette[idx % bldgPalette.length][0], roughness: 0.82 })
+      );
+      wall.position.y = h / 2;
+      g.add(wall);
+
+      const pitchedRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(Math.max(w, d) * 0.72, 3.2, 4),
+        new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.78 })
+      );
+      pitchedRoof.rotation.y = Math.PI / 4;
+      pitchedRoof.position.y = h + 1.6;
+      g.add(pitchedRoof);
+
+      const yardFence = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 5, 1.1, d + 5),
+        new THREE.MeshStandardMaterial({ color: 0x859978, wireframe: true })
+      );
+      yardFence.position.y = 0.55;
+      g.add(yardFence);
+
+      return g;
+    }
+
     function createPineTree(scale = 1.3) {
       const g = new THREE.Group();
       const trunk = new THREE.Mesh(
@@ -266,25 +331,34 @@
       return g;
     }
 
-    function createLampPole() {
+    function createLampPole(withLight = false) {
       const g = new THREE.Group();
       const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.16, 7.5, 6),
+        new THREE.CylinderGeometry(0.13, 0.17, 7.8, 6),
         new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 })
       );
-      post.position.y = 3.75;
+      post.position.y = 3.9;
+
       const head = new THREE.Mesh(
-        new THREE.BoxGeometry(1.4, 0.2, 0.35),
+        new THREE.BoxGeometry(1.6, 0.28, 0.45),
         new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0x000000 })
       );
-      head.position.set(0.55, 7.4, 0);
+      head.position.set(0.6, 7.7, 0);
       g.add(post, head);
       g.userData.lampHead = head;
+
+      if (withLight) {
+        const pt = new THREE.PointLight(0xffe58f, 0, 42);
+        pt.position.set(0.8, 7.2, 0);
+        g.add(pt);
+        g.userData.pointLight = pt;
+      }
+
       return g;
     }
 
-    // İşıqfor (Qırmızı / Sarı / Yaşıl)
-    function createTrafficSignal(x, z, phaseOffset, controlledAxis) {
+    // İşıqfor: eyni kəsişmədə eyni istiqamətə baxan işıqforlar eyni fazada işləyir
+    function createTrafficSignal(x, z, groupId, controlledAxis) {
       const g = new THREE.Group();
       g.position.set(x, 0, z);
 
@@ -322,9 +396,9 @@
       trafficLights.push({
         x,
         z,
-        controlledAxis, // 'ns' və ya 'ew'
-        phaseOffset,
-        state: 'green', // 'green' | 'yellow' | 'red'
+        groupId,
+        controlledAxis,
+        state: 'green',
         redBulb,
         yellowBulb,
         greenBulb
@@ -334,7 +408,7 @@
     const roadMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.85 });
     const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
 
-    const streetCoords = [-420, -300, -180, -60, 60, 180, 300, 420];
+    let lightCounter = 0;
     streetCoords.forEach((pos, idx) => {
       const curbNS = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 2600), curbMat);
       curbNS.rotation.x = -Math.PI / 2;
@@ -352,60 +426,104 @@
       roadEW.position.set(0, 0.03, pos);
       worldGroup.add(curbEW, roadEW);
 
-      for (let z = -900; z <= 900; z += 140) {
-        const pole = createLampPole();
-        pole.position.set(pos + 8.2, 0, z);
+      for (let z = -900; z <= 900; z += 150) {
+        const hasPtLight = lightCounter % 3 === 0;
+        const pole = createLampPole(hasPtLight);
+        pole.position.set(pos + 8.5, 0, z);
         worldGroup.add(pole);
         lampHeads.push(pole.userData.lampHead);
+        if (pole.userData.pointLight) streetLights.push(pole.userData.pointLight);
+        lightCounter++;
 
-        // Yol boyu hündür şam ağacları
-        if (Math.abs(z) % 280 !== 0) {
+        if (Math.abs(z) % 300 !== 0) {
           const pine = createPineTree(1.25 + (Math.abs(z + idx * 30) % 3) * 0.2);
-          pine.position.set(pos - 10.5, 0, z + 35);
+          pine.position.set(pos - 11.0, 0, z + 40);
           worldGroup.add(pine);
         }
       }
     });
 
-    // Kəsişmələrdə fərqli fazalı işıqforlar (hamısı eyni rəng yanmır)
+    // Kəsişmə işıqforları: hər kəsişmədə NS və EW eyni vaxtda yaşıl olmur
     const signalIntersections = [-300, -180, -60, 60, 180, 300];
-    let sigIdx = 0;
+    let sigGroupId = 0;
     for (const ix of signalIntersections) {
       for (const iz of signalIntersections) {
         if ((Math.abs(ix) + Math.abs(iz)) % 240 === 0) {
-          createTrafficSignal(ix + 8.5, iz - 8.5, sigIdx * 2.7, 'ns');
-          createTrafficSignal(ix - 8.5, iz + 8.5, sigIdx * 2.7 + 5.5, 'ew');
-          sigIdx++;
+          createTrafficSignal(ix + 9.0, iz - 9.0, sigGroupId, 'ns');
+          createTrafficSignal(ix - 9.0, iz + 9.0, sigGroupId, 'ew');
+          sigGroupId++;
         }
       }
     }
 
-    // Daha çox və daha uzun binalar + şam ağacları
+    // Fərqli binalar: kafe, aptek, məktəb, balaca həyət evləri və uzun binalar
     const blockCenters = [-540, -480, -360, -240, -120, 0, 120, 240, 360, 480, 540];
     let bIndex = 0;
     for (const bx of blockCenters) {
       for (const bz of blockCenters) {
         if (streetCoords.includes(bx) || streetCoords.includes(bz)) continue;
 
-        const subOffsets = [-26, 26];
-        subOffsets.forEach((dz, sIdx) => {
-          const w = 22 + ((bIndex + sIdx) % 3) * 6;
-          const d = 38 + ((bIndex + sIdx + 1) % 3) * 12; // Daha uzun binalar (38m - 62m)
-          const h = 15 + ((bIndex + sIdx) % 4) * 4;
+        const kind = bIndex % 5;
 
-          const bldg = createBuilding(w, h, d, bIndex + sIdx);
-          bldg.position.set(bx, 0, bz + dz);
-          worldGroup.add(bldg);
-          buildingColliders.push({ x: bx, z: bz + dz, hw: w / 2, hd: d / 2 });
-        });
+        if (kind === 0) {
+          // Uzun yaşayış binası
+          const w = 22;
+          const d = 58;
+          const h = 18;
+          const b1x = bx, b1z = bz;
+          if (isClearOfRoads(b1x, b1z, w / 2, d / 2)) {
+            const bldg = createBuilding(w, h, d, bIndex);
+            bldg.position.set(b1x, 0, b1z);
+            worldGroup.add(bldg);
+            buildingColliders.push({ x: b1x, z: b1z, hw: w / 2, hd: d / 2 });
+          }
+        } else if (kind === 1) {
+          // Kafe və Aptek yanaşı
+          const w1 = 18, d1 = 22, h1 = 11;
+          const x1 = bx - 12, z1 = bz;
+          if (isClearOfRoads(x1, z1, w1 / 2, d1 / 2)) {
+            const cafe = createBuilding(w1, h1, d1, bIndex, cafeTex);
+            cafe.position.set(x1, 0, z1);
+            worldGroup.add(cafe);
+            buildingColliders.push({ x: x1, z: z1, hw: w1 / 2, hd: d1 / 2 });
+          }
+
+          const w2 = 18, d2 = 22, h2 = 12;
+          const x2 = bx + 12, z2 = bz;
+          if (isClearOfRoads(x2, z2, w2 / 2, d2 / 2)) {
+            const aptek = createBuilding(w2, h2, d2, bIndex + 1, pharmacyTex);
+            aptek.position.set(x2, 0, z2);
+            worldGroup.add(aptek);
+            buildingColliders.push({ x: x2, z: z2, hw: w2 / 2, hd: d2 / 2 });
+          }
+        } else if (kind === 2) {
+          // Məktəb binası
+          const w = 34, d = 44, h = 16;
+          if (isClearOfRoads(bx, bz, w / 2, d / 2)) {
+            const school = createBuilding(w, h, d, bIndex, schoolTex);
+            school.position.set(bx, 0, bz);
+            worldGroup.add(school);
+            buildingColliders.push({ x: bx, z: bz, hw: w / 2, hd: d / 2 });
+          }
+        } else {
+          // Balaca həyət evləri (2 ədəd)
+          [[-13, -12], [13, 12]].forEach(([ox, oz], cIdx) => {
+            const w = 11, d = 12, h = 6.5;
+            const cx = bx + ox, cz = bz + oz;
+            if (isClearOfRoads(cx, cz, w / 2, d / 2)) {
+              const cot = createCottage(w, h, d, bIndex + cIdx);
+              cot.position.set(cx, 0, cz);
+              worldGroup.add(cot);
+              buildingColliders.push({ x: cx, z: cz, hw: w / 2, hd: d / 2 });
+            }
+          });
+        }
 
         const p1 = createPineTree(1.35);
-        p1.position.set(bx + 20, 0, bz + 48);
+        p1.position.set(bx + 22, 0, bz + 46);
         const p2 = createPineTree(1.5);
-        p2.position.set(bx - 20, 0, bz - 48);
-        const p3 = createPineTree(1.15);
-        p3.position.set(bx - 22, 0, bz + 45);
-        worldGroup.add(p1, p2, p3);
+        p2.position.set(bx - 22, 0, bz - 46);
+        worldGroup.add(p1, p2);
 
         bIndex++;
       }
@@ -474,8 +592,8 @@
         g.add(w);
       });
 
-      const beam = new THREE.PointLight(0xfff4cc, 0, 32);
-      beam.position.set(0, 1.2, 3.0);
+      const beam = new THREE.PointLight(0xfff4cc, 0, 55);
+      beam.position.set(0, 1.5, 3.2);
       g.add(beam);
       g.userData.headlight = beam;
 
@@ -575,7 +693,7 @@
     bindTouch('btnLeft', 'left');
     bindTouch('btnRight', 'right');
 
-    statusEl.textContent = `Müşviqabad 3D • ${buildingColliders.length} bina`;
+    statusEl.textContent = `Müşviqabad 3D • ${buildingColliders.length} obyekt`;
 
     let speed = 0;
     let hitCooldown = 0;
@@ -584,14 +702,23 @@
     let timeElapsed = dayDurationSec * 0.45;
     let lastTs = performance.now();
 
+    // Daha yavaş və uzun işıqfor dövrü (28 saniyə)
     function updateTrafficLights(elapsedSec) {
-      const cycleLen = 12; // 12 saniyəlik dövr
+      const cycleLen = 28;
       for (const tl of trafficLights) {
-        const t = (elapsedSec + tl.phaseOffset) % cycleLen;
-        let state = 'green';
-        if (t < 5.5) state = 'green';
-        else if (t < 7.2) state = 'yellow';
-        else state = 'red';
+        const t = (elapsedSec + tl.groupId * 4.5) % cycleLen;
+
+        // NS istiqaməti ilk 12 san yaşıl, 3 san sarı, qalan vaxt qırmızı; EW əksinə
+        let state = 'red';
+        if (tl.controlledAxis === 'ns') {
+          if (t < 12) state = 'green';
+          else if (t < 15) state = 'yellow';
+          else state = 'red';
+        } else {
+          if (t >= 15 && t < 26) state = 'green';
+          else if (t >= 26) state = 'yellow';
+          else state = 'red';
+        }
 
         tl.state = state;
 
@@ -613,14 +740,14 @@
       for (const tl of trafficLights) {
         if (tl.state !== 'red') continue;
         if (t.isNS && tl.controlledAxis === 'ns') {
-          if (Math.abs(cx - tl.x) < 12) {
+          if (Math.abs(cx - tl.x) < 14) {
             const diff = (tl.z - cz) * t.dir;
-            if (diff > 0 && diff < 16) return true;
+            if (diff > 0 && diff < 18) return true;
           }
         } else if (!t.isNS && tl.controlledAxis === 'ew') {
-          if (Math.abs(cz - tl.z) < 12) {
+          if (Math.abs(cz - tl.z) < 14) {
             const diff = (tl.x - cx) * t.dir;
-            if (diff > 0 && diff < 16) return true;
+            if (diff > 0 && diff < 18) return true;
           }
         }
       }
@@ -635,21 +762,24 @@
       const daylight = Math.max(0, Math.sin((frac - 0.25) * Math.PI * 2));
 
       const dayCol = new THREE.Color(0x82cbe6);
-      const nightCol = new THREE.Color(0x0f172a);
+      const nightCol = new THREE.Color(0x0b1120);
       skyColor.copy(nightCol).lerp(dayCol, daylight);
       scene.background = skyColor;
       scene.fog.color.copy(skyColor);
 
-      sun.intensity = 0.25 + daylight * 1.1;
-      ambient.intensity = 0.28 + daylight * 0.5;
+      sun.intensity = 0.2 + daylight * 1.15;
+      ambient.intensity = 0.22 + daylight * 0.55;
       sun.position.set(Math.cos(frac * Math.PI * 2) * 120, Math.max(20, daylight * 160), 70);
 
-      const isNight = daylight < 0.35;
+      const isNight = daylight < 0.42;
       if (playerCar.userData.headlight) {
-        playerCar.userData.headlight.intensity = isNight ? 2.5 : 0;
+        playerCar.userData.headlight.intensity = isNight ? 5.5 : 0;
       }
       for (const lh of lampHeads) {
         lh.material.emissive.setHex(isNight ? 0xfacc15 : 0x000000);
+      }
+      for (const sl of streetLights) {
+        sl.intensity = isNight ? 4.2 : 0;
       }
 
       const label = daylight > 0.55 ? 'Gündüz' : daylight > 0.2 ? 'Axşam/Səhər' : 'Gecə';
