@@ -103,16 +103,16 @@
     const scene = new THREE.Scene();
     const skyColor = new THREE.Color(0x82cbe6);
     scene.background = skyColor;
-    scene.fog = new THREE.FogExp2(0x82cbe6, 0.0012);
+    scene.fog = new THREE.FogExp2(0x82cbe6, 0.00095);
 
-    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 950);
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1400);
     const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     document.body.appendChild(renderer.domElement);
 
     const sun = new THREE.DirectionalLight(0xfffbeb, 1.25);
-    sun.position.set(80, 150, 70);
+    sun.position.set(90, 160, 80);
     scene.add(sun);
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.72);
@@ -124,7 +124,7 @@
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#2d3136';
       ctx.fillRect(0, 0, 128, 128);
-      for (let i = 0; i < 500; i++) {
+      for (let i = 0; i < 450; i++) {
         const shade = 36 + Math.floor(Math.random() * 24);
         ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
         ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
@@ -134,18 +134,21 @@
       ctx.fillRect(62, 76, 4, 40);
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(1, 24);
+      tex.repeat.set(1, 36);
       return tex;
     }
 
-    function makeBuildingTexture(baseColor) {
+    function makeBuildingTexture(baseColor, accentColor) {
       const c = document.createElement('canvas');
       c.width = 128; c.height = 128;
       const ctx = c.getContext('2d');
       ctx.fillStyle = baseColor;
       ctx.fillRect(0, 0, 128, 128);
 
-      for (let y = 14; y < 118; y += 26) {
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(0, 0, 128, 8);
+
+      for (let y = 18; y < 118; y += 26) {
         for (let x = 12; x < 116; x += 28) {
           ctx.fillStyle = '#1e293b';
           ctx.fillRect(x, y, 16, 14);
@@ -159,12 +162,19 @@
     }
 
     const asphaltTex = makeAsphaltTexture();
-    const bldgTexList = ['#e6dccb', '#d8cfc0', '#cfd6dc', '#dfd0b8'].map(makeBuildingTexture);
-    const roofColors = [0x475569, 0x64748b, 0x78350f, 0x334155];
+    const bldgPalette = [
+      ['#e8decb', '#c9b99c'],
+      ['#d6dde3', '#9fb0bf'],
+      ['#e2cbb3', '#b89472'],
+      ['#cfd8cc', '#9bb095'],
+      ['#dfd5e2', '#b39fb8'],
+      ['#dcd6c8', '#a89f8c']
+    ];
+    const bldgTexList = bldgPalette.map(([w, a]) => makeBuildingTexture(w, a));
+    const roofColors = [0x475569, 0x64748b, 0x78350f, 0x334155, 0x3f4e4f, 0x57534e];
 
-    // Torpaq
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(3600, 3600),
+      new THREE.PlaneGeometry(5200, 5200),
       new THREE.MeshStandardMaterial({ color: 0xbdb08d, roughness: 0.95 })
     );
     ground.rotation.x = -Math.PI / 2;
@@ -174,9 +184,9 @@
     scene.add(worldGroup);
 
     const buildingColliders = [];
+    const lampHeads = [];
 
-    // Maşından qat-qat böyük və hündür bina (enli və uzun)
-    function createLargeBuilding(w, h, d, idx) {
+    function createBuilding(w, h, d, idx) {
       const g = new THREE.Group();
       const wall = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
@@ -186,10 +196,10 @@
       g.add(wall);
 
       const roof = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.8, 0.8, d + 0.8),
+        new THREE.BoxGeometry(w + 0.8, 0.85, d + 0.8),
         new THREE.MeshStandardMaterial({ color: roofColors[idx % roofColors.length], roughness: 0.75 })
       );
-      roof.position.y = h + 0.4;
+      roof.position.y = h + 0.42;
       g.add(roof);
       return g;
     }
@@ -227,34 +237,29 @@
       return g;
     }
 
-    const lampHeads = [];
-
-    // Bütöv yol şəbəkəsi (şimal-cənub və şərq-qərb küçələri)
+    // Daha geniş küçə şəbəkəsi
     const roadMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.85 });
     const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
 
-    const streetCoords = [-180, -60, 60, 180];
+    const streetCoords = [-420, -300, -180, -60, 60, 180, 300, 420];
     streetCoords.forEach(pos => {
-      // Şimal-cənub yol
-      const curbNS = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 960), curbMat);
+      const curbNS = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 2600), curbMat);
       curbNS.rotation.x = -Math.PI / 2;
       curbNS.position.set(pos, 0.015, 0);
-      const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(13, 960), roadMat);
+      const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(13, 2600), roadMat);
       roadNS.rotation.x = -Math.PI / 2;
       roadNS.position.set(pos, 0.03, 0);
       worldGroup.add(curbNS, roadNS);
 
-      // Şərq-qərb yol
-      const curbEW = new THREE.Mesh(new THREE.PlaneGeometry(960, 14.5), curbMat);
+      const curbEW = new THREE.Mesh(new THREE.PlaneGeometry(2600, 14.5), curbMat);
       curbEW.rotation.x = -Math.PI / 2;
       curbEW.position.set(0, 0.015, pos);
-      const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(960, 13), roadMat);
+      const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(2600, 13), roadMat);
       roadEW.rotation.x = -Math.PI / 2;
       roadEW.position.set(0, 0.03, pos);
       worldGroup.add(curbEW, roadEW);
 
-      // Yol kənarında dirəklər
-      for (let z = -360; z <= 360; z += 90) {
+      for (let z = -900; z <= 900; z += 120) {
         const pole = createLampPole();
         pole.position.set(pos + 8.2, 0, z);
         worldGroup.add(pole);
@@ -262,48 +267,130 @@
       }
     });
 
-    // Məhəllə bloklarında böyük və hündür binalar + yaşıllıq
-    const blockCenters = [-240, -120, 0, 120, 240];
+    // Daha çox bina və daha böyük məhəllə blokları
+    const blockCenters = [-480, -360, -240, -120, 0, 120, 240, 360, 480];
     let bIndex = 0;
     for (const bx of blockCenters) {
       for (const bz of blockCenters) {
-        // Yolların üstünə düşməsin
         if (streetCoords.includes(bx) || streetCoords.includes(bz)) continue;
 
-        const w = 24 + (bIndex % 3) * 8;   // 24 - 40m en
-        const d = 28 + ((bIndex + 1) % 3) * 10; // 28 - 48m uzunluq
-        const h = 15 + (bIndex % 4) * 4;   // 15 - 27m hündürlük
+        // Hər blokda 2 ədəd yanaşı bina ki, məhəllə daha dolu olsun
+        const subOffsets = [-22, 22];
+        subOffsets.forEach((dz, sIdx) => {
+          const w = 24 + ((bIndex + sIdx) % 3) * 7;
+          const d = 24 + ((bIndex + sIdx + 1) % 3) * 8;
+          const h = 15 + ((bIndex + sIdx) % 4) * 4;
 
-        const bldg = createLargeBuilding(w, h, d, bIndex);
-        bldg.position.set(bx, 0, bz);
-        worldGroup.add(bldg);
-        buildingColliders.push({ x: bx, z: bz, hw: w / 2, hd: d / 2 });
+          const bldg = createBuilding(w, h, d, bIndex + sIdx);
+          bldg.position.set(bx, 0, bz + dz);
+          worldGroup.add(bldg);
+          buildingColliders.push({ x: bx, z: bz + dz, hw: w / 2, hd: d / 2 });
+        });
 
-        // Hər blokun küncündə ağaclar
         const t1 = createTree(1.2);
-        t1.position.set(bx + w / 2 + 5, 0, bz + d / 2 - 4);
+        t1.position.set(bx + 24, 0, bz + 42);
         const t2 = createTree(1.0);
-        t2.position.set(bx - w / 2 - 5, 0, bz - d / 2 + 4);
+        t2.position.set(bx - 24, 0, bz - 42);
         worldGroup.add(t1, t2);
 
         bIndex++;
       }
     }
 
-    function createCar(colorHex, withHeadlights = false) {
+    // Mustang-vari arxa dizaynlı oyunçu maşını
+    function createMustangRearCar(colorHex = 0xdc2626) {
+      const g = new THREE.Group();
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.25 });
+      const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7, metalness: 0.2 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.4 });
+      const tailLightMat = new THREE.MeshStandardMaterial({
+        color: 0xff1e2d,
+        emissive: 0xd90429,
+        emissiveIntensity: 0.85,
+        roughness: 0.2
+      });
+
+      // Əsas alçaq və enli kuzov (+Z = ön, -Z = arxa)
+      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.72, 4.5), bodyMat);
+      lowerBody.position.set(0, 0.76, 0);
+      g.add(lowerBody);
+
+      // Arxa qanad və baqaj xətti (biraz hündür və kəskin)
+      const rearDeck = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.24, 1.35), bodyMat);
+      rearDeck.position.set(0, 1.12, -1.55);
+      g.add(rearDeck);
+
+      // Kiçik arxa spoyler dodağı
+      const spoiler = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.14, 0.32), darkTrimMat);
+      spoiler.position.set(0, 1.32, -2.08);
+      g.add(spoiler);
+
+      // Fastback dam və arxa şüşə
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.64, 2.2), glassMat);
+      cabin.position.set(0, 1.42, -0.15);
+      g.add(cabin);
+
+      // Arxa qara panel (Mustang-style decklid panel)
+      const rearPanel = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.46, 0.14), darkTrimMat);
+      rearPanel.position.set(0, 0.92, -2.26);
+      g.add(rearPanel);
+
+      // Hər tərəfdə 3 şaquli/maili üslubda arxa stop zolağı
+      [-0.82, -0.58, -0.34, 0.34, 0.58, 0.82].forEach(lx => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.38, 0.18), tailLightMat);
+        bar.position.set(lx, 0.93, -2.27);
+        g.add(bar);
+      });
+
+      // Arxa diffuzor və qoşa egzoz başlıqları
+      const diffuser = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.24, 0.35), darkTrimMat);
+      diffuser.position.set(0, 0.44, -2.14);
+      g.add(diffuser);
+
+      const exhaustMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.7, roughness: 0.3 });
+      [-0.75, 0.75].forEach(ex => {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.35, 8), exhaustMat);
+        pipe.rotation.x = Math.PI / 2;
+        pipe.position.set(ex, 0.4, -2.22);
+        g.add(pipe);
+      });
+
+      // Təkərlər
+      const wheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.38, 10);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+      [
+        [-1.18, 0.44, 1.35], [1.18, 0.44, 1.35],
+        [-1.18, 0.44, -1.35], [1.18, 0.44, -1.35]
+      ].forEach(([wx, wy, wz]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(wx, wy, wz);
+        g.add(w);
+      });
+
+      const beam = new THREE.PointLight(0xfff4cc, 0, 32);
+      beam.position.set(0, 1.2, 3.0);
+      g.add(beam);
+      g.userData.headlight = beam;
+
+      return g;
+    }
+
+    function createTrafficCar(colorHex) {
       const g = new THREE.Group();
       const body = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 0.95, 4.3),
+        new THREE.BoxGeometry(2.2, 0.92, 4.2),
         new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4, metalness: 0.15 })
       );
-      body.position.y = 0.88;
+      body.position.y = 0.85;
       g.add(body);
 
       const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(1.8, 0.72, 2.0),
+        new THREE.BoxGeometry(1.8, 0.7, 2.0),
         new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25 })
       );
-      cabin.position.set(0, 1.65, -0.2);
+      cabin.position.set(0, 1.6, -0.2);
       g.add(cabin);
 
       const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.35, 8);
@@ -317,31 +404,22 @@
         w.position.set(wx, wy, wz);
         g.add(w);
       });
-
-      if (withHeadlights) {
-        const beam = new THREE.PointLight(0xfff4cc, 0, 30);
-        beam.position.set(0, 1.3, 3.0);
-        g.add(beam);
-        g.userData.headlight = beam;
-      }
-
       return g;
     }
 
-    const playerCar = createCar(0xe11d48, true);
+    const playerCar = createMustangRearCar(0xdc2626);
     playerCar.position.set(-60, 0, 0);
     scene.add(playerCar);
 
-    // Yollar üzərində hərəkət edən trafik maşınları
     const trafficColors = [0x2563eb, 0xeab308, 0x16a34a, 0xf8fafc, 0xf97316, 0x06b6d4, 0xa855f7, 0xec4899];
     const traffic = trafficColors.map((col, idx) => {
-      const mesh = createCar(col, false);
+      const mesh = createTrafficCar(col);
       scene.add(mesh);
       const isNS = idx % 2 === 0;
       const roadCoord = streetCoords[idx % streetCoords.length];
       const laneOffset = idx % 4 < 2 ? -2.8 : 2.8;
       const dir = idx % 4 < 2 ? 1 : -1;
-      const startAlong = -260 + idx * 70;
+      const startAlong = -420 + idx * 110;
 
       if (isNS) {
         mesh.position.set(roadCoord + laneOffset, 0, startAlong);
@@ -357,8 +435,8 @@
         fixedCoord: roadCoord + laneOffset,
         along: startAlong,
         dir,
-        speed: 0.25 + (idx % 3) * 0.04,
-        limit: 420
+        speed: 0.26 + (idx % 3) * 0.04,
+        limit: 1100
       };
     });
 
@@ -392,10 +470,11 @@
     bindTouch('btnLeft', 'left');
     bindTouch('btnRight', 'right');
 
+    statusEl.textContent = `Müşviqabad 3D • ${buildingColliders.length} bina`;
+
     let speed = 0;
     let hitCooldown = 0;
 
-    // Gecə-gündüz dövriyyəsi: tam 24 saat = 6 dəqiqə
     const dayDurationSec = 360;
     let timeElapsed = dayDurationSec * 0.45;
     let lastTs = performance.now();
@@ -436,7 +515,6 @@
 
       updateDayNight(dt);
 
-      // Balanslı sürət yığma və maksimum hədd
       if (input.forward) speed += 0.0045;
       else if (input.backward) speed -= 0.006;
       else speed *= 0.965;
@@ -453,15 +531,17 @@
 
       let blocked = false;
       for (const c of buildingColliders) {
-        if (Math.abs(nextX - c.x) < c.hw + 1.2 && Math.abs(nextZ - c.z) < c.hd + 2.2) {
+        if (Math.abs(nextX - c.x) < c.hw + 1.25 && Math.abs(nextZ - c.z) < c.hd + 2.3) {
           blocked = true;
           break;
         }
       }
 
+      // Sərhəd limiti qaldırıldı
+      const boundLimit = 1400;
       if (!blocked) {
-        playerCar.position.x = Math.max(-450, Math.min(450, nextX));
-        playerCar.position.z = Math.max(-450, Math.min(450, nextZ));
+        playerCar.position.x = Math.max(-boundLimit, Math.min(boundLimit, nextX));
+        playerCar.position.z = Math.max(-boundLimit, Math.min(boundLimit, nextZ));
       } else {
         speed *= -0.2;
       }
@@ -478,7 +558,7 @@
         const cz = t.isNS ? candAlong : t.fixedCoord;
         const distToPlayer = Math.hypot(cx - playerCar.position.x, cz - playerCar.position.z);
 
-        if (distToPlayer < 4.3) {
+        if (distToPlayer < 4.4) {
           if (hitCooldown === 0) {
             speed *= -0.3;
             hitCooldown = 45;
@@ -496,9 +576,9 @@
         }
       });
 
-      const camOffset = new THREE.Vector3(0, 7.5, -14).applyAxisAngle(new THREE.Vector3(0, 1, 0), playerCar.rotation.y);
+      const camOffset = new THREE.Vector3(0, 6.2, -12.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), playerCar.rotation.y);
       camera.position.lerp(playerCar.position.clone().add(camOffset), 0.14);
-      camera.lookAt(playerCar.position.x, playerCar.position.y + 1.5, playerCar.position.z);
+      camera.lookAt(playerCar.position.x, playerCar.position.y + 1.4, playerCar.position.z);
 
       speedBoxEl.textContent = `${Math.round(Math.abs(speed) * 135)} km/s`;
 
