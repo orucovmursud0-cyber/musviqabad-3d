@@ -2,20 +2,86 @@
 <html lang="az">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Müşviqabad 3D - Tam Prototip</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Müşviqabad 3D</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #87ceeb; font-family: sans-serif; }
-    #info {
-      position: fixed; top: 10px; left: 10px;
-      background: rgba(0, 0, 0, 0.6); color: #fff;
-      padding: 8px 12px; border-radius: 8px; font-size: 13px;
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #7ec8e3;
+      font-family: sans-serif;
+      touch-action: none;
+      user-select: none;
+    }
+    #hud {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
       z-index: 10;
+    }
+    .badge {
+      background: rgba(15, 23, 42, 0.72);
+      color: #fff;
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    #controls {
+      position: fixed;
+      bottom: 18px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .pad {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .btn {
+      width: 62px;
+      height: 62px;
+      border-radius: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 23, 42, 0.75);
+      color: #fff;
+      font-size: 22px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn:active {
+      background: rgba(37, 99, 235, 0.9);
+      transform: scale(0.96);
     }
   </style>
 </head>
 <body>
-  <div id="info">Müşviqabad 3D Prototip: İdarəetmə W/A/S/D və ya Ox düymələri</div>
+  <div id="hud">
+    <div class="badge" id="status">Müşviqabad 3D • Düymələrlə sür</div>
+    <div class="badge" id="speedBox">0 km/s</div>
+  </div>
+
+  <div id="controls">
+    <div class="pad">
+      <button class="btn" id="btnLeft" aria-label="Sol">◀</button>
+      <button class="btn" id="btnRight" aria-label="Sağ">▶</button>
+    </div>
+    <div class="pad">
+      <button class="btn" id="btnBrake" aria-label="Geri">▼</button>
+      <button class="btn" id="btnGas" aria-label="İrəli">▲</button>
+    </div>
+  </div>
 
   <script type="importmap">
     {
@@ -28,8 +94,8 @@
     import * as THREE from 'three';
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.Fog(0x87ceeb, 80, 260);
+    scene.background = new THREE.Color(0x7ec8e3);
+    scene.fog = new THREE.Fog(0x7ec8e3, 85, 260);
 
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -37,19 +103,22 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     document.body.appendChild(renderer.domElement);
 
-    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.25);
     sun.position.set(50, 90, 40);
     scene.add(sun);
-    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
 
+    // Torpaq
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(360, 360),
-      new THREE.MeshStandardMaterial({ color: 0xb8a98a })
+      new THREE.PlaneGeometry(380, 380),
+      new THREE.MeshStandardMaterial({ color: 0xb7a685, roughness: 0.95 })
     );
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42 });
+    // Yollar
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x2f3338, roughness: 0.85 });
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.8 });
     const roads = [
       { w: 12, d: 340, x: 0, z: 0 },
       { w: 340, d: 10, x: 0, z: 0 },
@@ -65,7 +134,8 @@
       scene.add(m);
     });
 
-    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf4f4f4 });
+    // Yol xətləri
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     for (let z = -160; z <= 160; z += 12) {
       if (Math.abs(z) < 8) continue;
       const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 5), stripeMat);
@@ -74,7 +144,39 @@
       scene.add(stripe);
     }
 
-    const bldgColors = [0xd8cfc2, 0xc7c2ba, 0xe2d6c3, 0xbec4c8];
+    // Pəncərəli bina yaratmaq funksiyası
+    function createBuilding(w, h, d, wallColor) {
+      const g = new THREE.Group();
+      const wall = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.8 })
+      );
+      wall.position.y = h / 2;
+      g.add(wall);
+
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.3, 0.4, d + 0.3),
+        curbMat
+      );
+      trim.position.y = h;
+      g.add(trim);
+
+      const winMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.2, roughness: 0.3 });
+      const floors = Math.max(2, Math.floor(h / 3.2));
+      for (let f = 1; f < floors; f++) {
+        const yPos = f * 3.0;
+        const frontRow = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.9, d + 0.12), winMat);
+        frontRow.position.set(0, yPos, 0);
+        g.add(frontRow);
+
+        const sideRow = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.9, d * 0.72), winMat);
+        sideRow.position.set(0, yPos, 0);
+        g.add(sideRow);
+      }
+      return g;
+    }
+
+    const bldgColors = [0xe2d9c8, 0xcfd6dc, 0xd8c3a5, 0xc5ccd1];
     const blocks = [
       [-22, -26, 12, 16, 18], [-22, -78, 14, 14, 20], [-22, 26, 12, 18, 18], [-22, 78, 14, 15, 18],
       [22, -26, 12, 15, 18], [22, -78, 14, 18, 18], [22, 26, 12, 14, 18], [22, 78, 14, 16, 20],
@@ -82,39 +184,53 @@
       [65, -30, 14, 12, 14], [65, 30, 14, 11, 14], [65, -70, 12, 10, 12], [65, 70, 12, 9, 12]
     ];
     blocks.forEach(([x, z, w, h, d], i) => {
-      const mat = new THREE.MeshStandardMaterial({ color: bldgColors[i % bldgColors.length] });
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-      b.position.set(x, h / 2, z);
+      const b = createBuilding(w, h, d, bldgColors[i % bldgColors.length]);
+      b.position.set(x, 0, z);
       scene.add(b);
     });
 
+    // Təkərli və şüşəli maşın funksiyası
     function createCar(colorHex) {
       const g = new THREE.Group();
       const body = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 1.0, 4.2),
-        new THREE.MeshStandardMaterial({ color: colorHex })
+        new THREE.BoxGeometry(2.2, 0.9, 4.2),
+        new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4, metalness: 0.15 })
       );
-      body.position.y = 0.8;
+      body.position.y = 0.85;
       g.add(body);
 
       const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(1.8, 0.8, 2.0),
-        new THREE.MeshStandardMaterial({ color: 0xf2f4f7 })
+        new THREE.BoxGeometry(1.8, 0.72, 2.0),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.3 })
       );
-      cabin.position.set(0, 1.6, -0.2);
+      cabin.position.set(0, 1.62, -0.2);
       g.add(cabin);
+
+      const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.35, 12);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+      const wheelPos = [
+        [-1.12, 0.42, 1.3], [1.12, 0.42, 1.3],
+        [-1.12, 0.42, -1.3], [1.12, 0.42, -1.3]
+      ];
+      wheelPos.forEach(([wx, wy, wz]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(wx, wy, wz);
+        g.add(w);
+      });
+
       return g;
     }
 
-    const playerCar = createCar(0xd93829);
+    const playerCar = createCar(0xe11d48);
     playerCar.position.set(3, 0, 15);
     scene.add(playerCar);
 
     const traffic = [
-      { mesh: createCar(0x2563eb), axis: 'z', lane: -3, pos: -120, speed: 0.35, limit: 150 },
-      { mesh: createCar(0xeab308), axis: 'z', lane: 3, pos: 110, speed: -0.28, limit: 150 },
-      { mesh: createCar(0x16a34a), axis: 'x', lane: -2.5, pos: -130, speed: 0.32, limit: 150 },
-      { mesh: createCar(0xffffff), axis: 'x', lane: 2.5, pos: 120, speed: -0.30, limit: 150 }
+      { mesh: createCar(0x2563eb), axis: 'z', lane: -3, pos: -120, speed: 0.32, limit: 150 },
+      { mesh: createCar(0xeab308), axis: 'z', lane: 3, pos: 110, speed: -0.26, limit: 150 },
+      { mesh: createCar(0x16a34a), axis: 'x', lane: -2.5, pos: -130, speed: 0.28, limit: 150 },
+      { mesh: createCar(0xf8fafc), axis: 'x', lane: 2.5, pos: 120, speed: -0.27, limit: 150 }
     ];
     traffic.forEach(t => {
       if (t.axis === 'z') {
@@ -127,13 +243,14 @@
       scene.add(t.mesh);
     });
 
+    // Təyyarə
     const plane = new THREE.Group();
     const fuselage = new THREE.Mesh(
       new THREE.BoxGeometry(1.4, 1.2, 8),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc })
     );
     const wings = new THREE.Mesh(
-      new THREE.BoxGeometry(9, 0.3, 2.2),
+      new THREE.BoxGeometry(9.5, 0.28, 2.2),
       new THREE.MeshStandardMaterial({ color: 0x0284c7 })
     );
     const tail = new THREE.Mesh(
@@ -144,45 +261,121 @@
     plane.add(fuselage, wings, tail);
     scene.add(plane);
 
-    const keys = {};
-    window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
-    window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+    // İdarəetmə (Klavyatura + Toxunma düymələri)
+    const input = { forward: false, backward: false, left: false, right: false };
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || k === 'arrowup') input.forward = true;
+      if (k === 's' || k === 'arrowdown') input.backward = true;
+      if (k === 'a' || k === 'arrowleft') input.left = true;
+      if (k === 'd' || k === 'arrowright') input.right = true;
+    });
+    window.addEventListener('keyup', e => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || k === 'arrowup') input.forward = false;
+      if (k === 's' || k === 'arrowdown') input.backward = false;
+      if (k === 'a' || k === 'arrowleft') input.left = false;
+      if (k === 'd' || k === 'arrowright') input.right = false;
+    });
+
+    function bindTouch(id, prop) {
+      const el = document.getElementById(id);
+      const setOn = e => { e.preventDefault(); input[prop] = true; };
+      const setOff = e => { e.preventDefault(); input[prop] = false; };
+      el.addEventListener('pointerdown', setOn);
+      el.addEventListener('pointerup', setOff);
+      el.addEventListener('pointerleave', setOff);
+      el.addEventListener('pointercancel', setOff);
+    }
+    bindTouch('btnGas', 'forward');
+    bindTouch('btnBrake', 'backward');
+    bindTouch('btnLeft', 'left');
+    bindTouch('btnRight', 'right');
+
+    const statusEl = document.getElementById('status');
+    const speedBoxEl = document.getElementById('speedBox');
 
     let speed = 0;
     let planeAngle = 0;
+    let hitCooldown = 0;
 
     function animate() {
       requestAnimationFrame(animate);
 
-      if (keys['w'] || keys['arrowup']) speed += 0.018;
-      else if (keys['s'] || keys['arrowdown']) speed -= 0.018;
+      if (input.forward) speed += 0.02;
+      else if (input.backward) speed -= 0.02;
       else speed *= 0.94;
 
-      speed = Math.max(-0.4, Math.min(0.7, speed));
+      speed = Math.max(-0.4, Math.min(0.75, speed));
 
       if (Math.abs(speed) > 0.01) {
-        const turn = (keys['a'] || keys['arrowleft'] ? 1 : 0) - (keys['d'] || keys['arrowright'] ? 1 : 0);
-        playerCar.rotation.y += turn * 0.035 * Math.sign(speed);
+        const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+        playerCar.rotation.y += turn * 0.038 * Math.sign(speed);
       }
 
-      playerCar.position.x += Math.sin(playerCar.rotation.y) * speed;
-      playerCar.position.z += Math.cos(playerCar.rotation.y) * speed;
+      const nextX = playerCar.position.x + Math.sin(playerCar.rotation.y) * speed;
+      const nextZ = playerCar.position.z + Math.cos(playerCar.rotation.y) * speed;
+
+      // Bina toqquşması yoxlanışı
+      let blockedByBuilding = false;
+      for (const [bx, bz, bw, , bd] of blocks) {
+        if (
+          Math.abs(nextX - bx) < bw / 2 + 1.3 &&
+          Math.abs(nextZ - bz) < bd / 2 + 2.2
+        ) {
+          blockedByBuilding = true;
+          break;
+        }
+      }
+
+      if (!blockedByBuilding) {
+        playerCar.position.x = Math.max(-165, Math.min(165, nextX));
+        playerCar.position.z = Math.max(-165, Math.min(165, nextZ));
+      } else {
+        speed *= -0.25;
+      }
+
+      // Trafik hərəkəti və maşın toqquşması
+      if (hitCooldown > 0) hitCooldown--;
+
+      traffic.forEach(t => {
+        const prevPos = t.pos;
+        const candPos = t.pos + t.speed;
+
+        const cx = t.axis === 'x' ? candPos : t.lane;
+        const cz = t.axis === 'z' ? candPos : t.lane;
+        const distToPlayer = Math.hypot(cx - playerCar.position.x, cz - playerCar.position.z);
+
+        if (distToPlayer < 4.2) {
+          // İçindən keçməsin deyə dayanır və toqquşma qeyd olunur
+          if (hitCooldown === 0) {
+            speed *= -0.35;
+            hitCooldown = 45;
+            statusEl.textContent = 'Toqquşma! Diqqətli sür';
+          }
+          t.pos = prevPos;
+        } else {
+          t.pos = candPos;
+          if (t.pos > t.limit) t.pos = -t.limit;
+          if (t.pos < -t.limit) t.pos = t.limit;
+          if (hitCooldown === 0) {
+            statusEl.textContent = 'Müşviqabad 3D • Düymələrlə sür';
+          }
+        }
+
+        if (t.axis === 'z') t.mesh.position.z = t.pos;
+        else t.mesh.position.x = t.pos;
+      });
 
       const camOffset = new THREE.Vector3(0, 6.5, -12).applyAxisAngle(new THREE.Vector3(0, 1, 0), playerCar.rotation.y);
       camera.position.lerp(playerCar.position.clone().add(camOffset), 0.12);
       camera.lookAt(playerCar.position.x, playerCar.position.y + 1.5, playerCar.position.z);
 
-      traffic.forEach(t => {
-        t.pos += t.speed;
-        if (t.pos > t.limit) t.pos = -t.limit;
-        if (t.pos < -t.limit) t.pos = t.limit;
-        if (t.axis === 'z') t.mesh.position.z = t.pos;
-        else t.mesh.position.x = t.pos;
-      });
-
       planeAngle += 0.008;
       plane.position.set(Math.cos(planeAngle) * 75, 48, Math.sin(planeAngle) * 75);
       plane.rotation.y = -planeAngle;
+
+      speedBoxEl.textContent = `${Math.round(Math.abs(speed) * 140)} km/s`;
 
       renderer.render(scene, camera);
     }
