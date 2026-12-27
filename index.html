@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Müşviqabad 3D - Gecə/Gündüz</title>
+  <title>Müşviqabad 3D</title>
   <style>
     body {
       margin: 0;
@@ -103,7 +103,7 @@
     const scene = new THREE.Scene();
     const skyColor = new THREE.Color(0x82cbe6);
     scene.background = skyColor;
-    scene.fog = new THREE.FogExp2(0x82cbe6, 0.0014);
+    scene.fog = new THREE.FogExp2(0x82cbe6, 0.0013);
 
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 900);
     const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -118,7 +118,6 @@
     const ambient = new THREE.AmbientLight(0xffffff, 0.72);
     scene.add(ambient);
 
-    // Canvas teksturası: Asfalt
     function makeAsphaltTexture() {
       const c = document.createElement('canvas');
       c.width = 128; c.height = 128;
@@ -138,7 +137,6 @@
       return tex;
     }
 
-    // Canvas teksturası: Bina divarı
     function makeBuildingTexture(baseColor) {
       const c = document.createElement('canvas');
       c.width = 128; c.height = 128;
@@ -187,10 +185,10 @@
       g.add(wall);
 
       const roof = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.5, 0.6, d + 0.5),
+        new THREE.BoxGeometry(w + 0.6, 0.65, d + 0.6),
         new THREE.MeshStandardMaterial({ color: roofColors[idx % roofColors.length], roughness: 0.75 })
       );
-      roof.position.y = h + 0.3;
+      roof.position.y = h + 0.32;
       g.add(roof);
       return g;
     }
@@ -203,7 +201,7 @@
       );
       trunk.position.y = 1.0 * scale;
       const foliage = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(1.65 * scale, 0),
+        new THREE.DodecahedronGeometry(1.7 * scale, 0),
         new THREE.MeshStandardMaterial({ color: 0x3d7a37, roughness: 0.85 })
       );
       foliage.position.y = 2.8 * scale;
@@ -211,27 +209,28 @@
       return g;
     }
 
-    function addNeighborhoodAroundRoad(x, z, idx) {
-      const offsets = [[22, 16], [-22, 16], [22, -16], [-22, -16]];
+    // Daha az sayda, lakin daha uzun və enli binalar
+    function addWideNeighborhoodBuilding(x, z, idx) {
+      const offsets = [[34, 24], [-34, 24], [34, -24], [-34, -24]];
       const [ox, oz] = offsets[idx % offsets.length];
       const bx = x + ox;
       const bz = z + oz;
 
       for (const c of buildingColliders) {
-        if (Math.hypot(bx - c.x, bz - c.z) < 17) return;
+        if (Math.hypot(bx - c.x, bz - c.z) < 32) return;
       }
 
-      const w = 10 + (idx % 4) * 3;
-      const d = 10 + ((idx + 1) % 4) * 3;
-      const h = 9 + (idx % 5) * 3.5;
+      const w = 18 + (idx % 4) * 5;
+      const d = 22 + ((idx + 1) % 4) * 6;
+      const h = 10 + (idx % 4) * 3;
 
       const b = createBuildingMesh(w, h, d, idx);
       b.position.set(bx, 0, bz);
       mapGroup.add(b);
       buildingColliders.push({ x: bx, z: bz, hw: w / 2, hd: d / 2 });
 
-      const tree = createTree(0.95 + (idx % 3) * 0.15);
-      tree.position.set(bx + (idx % 2 === 0 ? 8 : -8), 0, bz + 7);
+      const tree = createTree(1.0 + (idx % 2) * 0.2);
+      tree.position.set(bx + (idx % 2 === 0 ? 12 : -12), 0, bz + 9);
       mapGroup.add(tree);
     }
 
@@ -277,46 +276,74 @@
     playerCar.position.set(0, 0, 0);
     scene.add(playerCar);
 
-    const trafficColors = [0x2563eb, 0xeab308, 0x16a34a, 0xf8fafc, 0xf97316];
+    // Trafikdə daha çox maşın
+    const trafficColors = [
+      0x2563eb, 0xeab308, 0x16a34a, 0xf8fafc, 0xf97316, 0x06b6d4,
+      0xa855f7, 0xec4899, 0x84cc16, 0x64748b, 0xf43f5e, 0x14b8a6
+    ];
     const trafficAgents = trafficColors.map((col, idx) => {
       const mesh = createCar(col, false);
       scene.add(mesh);
       return {
         mesh,
         pathIndex: idx,
-        pointIndex: 0,
+        pointIndex: idx % 3,
         dir: idx % 2 === 0 ? 1 : -1,
-        speed: 0.28 + (idx % 3) * 0.04
+        speed: 0.22 + (idx % 4) * 0.035
       };
     });
 
     function setupFallbackTraffic() {
       roadPaths.length = 0;
       roadPaths.push([
-        { x: -160, z: -3 }, { x: 160, z: -3 }, { x: 160, z: 60 }, { x: -160, z: 60 }, { x: -160, z: -3 }
+        { x: -220, z: -3 }, { x: 220, z: -3 }, { x: 220, z: 80 }, { x: -220, z: 80 }, { x: -220, z: -3 }
       ]);
       roadPaths.push([
-        { x: -3, z: -160 }, { x: -3, z: 160 }, { x: 65, z: 160 }, { x: 65, z: -160 }, { x: -3, z: -160 }
+        { x: -3, z: -220 }, { x: -3, z: 220 }, { x: 85, z: 220 }, { x: 85, z: -220 }, { x: -3, z: -220 }
       ]);
+    }
+
+    function addConnectedRoadSegment(a, b, width, roadMat) {
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.5) return;
+
+      const midX = (a.x + b.x) / 2;
+      const midZ = (a.z + b.z) / 2;
+      const angle = -Math.atan2(dx, dz);
+
+      // Biraz artıq uzunluq (len + 2.5) ki, aralıqlar qırıq qalmasın
+      const seg = new THREE.Mesh(new THREE.PlaneGeometry(width, len + 2.5), roadMat);
+      seg.rotation.x = -Math.PI / 2;
+      seg.rotation.z = angle;
+      seg.position.set(midX, 0.03, midZ);
+      mapGroup.add(seg);
+
+      // Kəsişmə/dönüş birləşdirici dairə
+      const joint = new THREE.Mesh(new THREE.CircleGeometry(width * 0.55, 10), roadMat);
+      joint.rotation.x = -Math.PI / 2;
+      joint.position.set(a.x, 0.032, a.z);
+      mapGroup.add(joint);
     }
 
     function loadFallbackScene() {
       const roadMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.85 });
-      const r1 = new THREE.Mesh(new THREE.PlaneGeometry(11, 560), roadMat);
+      const r1 = new THREE.Mesh(new THREE.PlaneGeometry(12, 700), roadMat);
       r1.rotation.x = -Math.PI / 2;
       r1.position.y = 0.03;
-      const r2 = new THREE.Mesh(new THREE.PlaneGeometry(560, 11), roadMat);
+      const r2 = new THREE.Mesh(new THREE.PlaneGeometry(700, 12), roadMat);
       r2.rotation.x = -Math.PI / 2;
       r2.position.y = 0.03;
       mapGroup.add(r1, r2);
 
       for (let i = -5; i <= 5; i++) {
         if (i === 0) continue;
-        addNeighborhoodAroundRoad(0, i * 32, i + 10);
-        addNeighborhoodAroundRoad(i * 32, 0, i + 20);
+        addWideNeighborhoodBuilding(0, i * 48, i + 10);
+        addWideNeighborhoodBuilding(i * 48, 0, i + 20);
       }
       setupFallbackTraffic();
-      statusEl.textContent = 'Müşviqabad 3D məhəllə';
+      statusEl.textContent = 'Müşviqabad 3D';
     }
 
     async function loadMushvigabadOSM() {
@@ -360,7 +387,7 @@
         const roadMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.85 });
         let roadCount = 0;
         let bldgCount = 0;
-        const maxBuildings = 200;
+        const maxWideBuildings = 110;
 
         for (const way of ways) {
           const pts = way.nodes.map(id => nodes.get(id)).filter(Boolean);
@@ -368,36 +395,27 @@
 
           if (way.tags && way.tags.highway) {
             const isMain = ['motorway', 'trunk', 'primary', 'secondary'].includes(way.tags.highway);
-            const width = isMain ? 10 : 6.5;
+            const width = isMain ? 11 : 7.5;
             const xzLine = pts.map(p => toXZ(p.lat, p.lon));
-            if (xzLine.length >= 4 && roadPaths.length < 16) {
+            if (xzLine.length >= 3 && roadPaths.length < 24) {
               roadPaths.push(xzLine);
             }
 
             for (let i = 0; i < xzLine.length - 1; i++) {
               const a = xzLine[i];
               const b = xzLine[i + 1];
-              const dx = b.x - a.x;
-              const dz = b.z - a.z;
-              const len = Math.hypot(dx, dz);
-              if (len < 1.2) continue;
+              addConnectedRoadSegment(a, b, width, roadMat);
 
               const midX = (a.x + b.x) / 2;
               const midZ = (a.z + b.z) / 2;
 
-              const seg = new THREE.Mesh(new THREE.PlaneGeometry(width, len), roadMat);
-              seg.rotation.x = -Math.PI / 2;
-              seg.rotation.z = -Math.atan2(dx, dz);
-              seg.position.set(midX, 0.03, midZ);
-              mapGroup.add(seg);
-
-              if (roadCount % 5 === 0 && buildingColliders.length < maxBuildings) {
-                addNeighborhoodAroundRoad(midX, midZ, roadCount);
+              if (roadCount % 9 === 0 && buildingColliders.length < maxWideBuildings) {
+                addWideNeighborhoodBuilding(midX, midZ, roadCount);
               }
               roadCenters.push({ x: midX, z: midZ });
               roadCount++;
             }
-          } else if (way.tags && way.tags.building && bldgCount < maxBuildings) {
+          } else if (way.tags && way.tags.building && bldgCount < maxWideBuildings) {
             const xzPts = pts.map(p => toXZ(p.lat, p.lon));
             let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
             for (const p of xzPts) {
@@ -406,10 +424,11 @@
               if (p.z < minZ) minZ = p.z;
               if (p.z > maxZ) maxZ = p.z;
             }
-            const w = Math.max(5, Math.min(44, maxX - minX));
-            const d = Math.max(5, Math.min(44, maxZ - minZ));
+            // Daha uzun və enli bina ölçüləri
+            const w = Math.max(14, Math.min(54, (maxX - minX) * 1.45));
+            const d = Math.max(16, Math.min(58, (maxZ - minZ) * 1.45));
             const levels = parseInt(way.tags['building:levels'], 10);
-            const h = !isNaN(levels) && levels > 0 ? Math.min(34, levels * 3) : (9 + (bldgCount % 5) * 3);
+            const h = !isNaN(levels) && levels > 0 ? Math.min(30, levels * 3) : (10 + (bldgCount % 4) * 3);
             const cx = (minX + maxX) / 2;
             const cz = (minZ + maxZ) / 2;
 
@@ -428,7 +447,8 @@
 
         trafficAgents.forEach((ag, i) => {
           const path = roadPaths[i % roadPaths.length];
-          ag.mesh.position.set(path[0].x, 0, path[0].z);
+          const pt = path[i % path.length];
+          ag.mesh.position.set(pt.x, 0, pt.z);
         });
 
         statusEl.textContent = `Müşviqabad: ${buildingColliders.length} bina`;
@@ -472,20 +492,17 @@
     let speed = 0;
     let hitCooldown = 0;
 
-    // Gecə-gündüz dövriyyəsi: tam 24 saat = 6 dəqiqə (3 dəq gündüz, 3 dəq axşam/gecə)
     const dayDurationSec = 360;
-    let timeElapsed = dayDurationSec * 0.45; // Gündüz vaxtından başlayır
+    let timeElapsed = dayDurationSec * 0.45;
     let lastTs = performance.now();
 
     function updateDayNight(dt) {
       timeElapsed = (timeElapsed + dt) % dayDurationSec;
-      const frac = timeElapsed / dayDurationSec; // 0..1
+      const frac = timeElapsed / dayDurationSec;
       const hour = Math.floor(frac * 24);
       const min = Math.floor((frac * 24 - hour) * 60);
 
-      // İşıqlanma əyrisi (0 = gecə, 1 = günorta)
       const daylight = Math.max(0, Math.sin((frac - 0.25) * Math.PI * 2));
-      const dayFactor = 0.2 + daylight * 0.8;
 
       const dayCol = new THREE.Color(0x82cbe6);
       const nightCol = new THREE.Color(0x0f172a);
@@ -516,16 +533,16 @@
 
       updateDayNight(dt);
 
-      // Daha balanslı sürət yığma və yüksək maksimum sürət
-      if (input.forward) speed += 0.0085;
-      else if (input.backward) speed -= 0.011;
-      else speed *= 0.968;
+      // Daha ağır və inandırıcı sürət yığma, daha məntiqli maksimum sürət
+      if (input.forward) speed += 0.0038;
+      else if (input.backward) speed -= 0.0055;
+      else speed *= 0.965;
 
-      speed = Math.max(-0.45, Math.min(1.45, speed));
+      speed = Math.max(-0.32, Math.min(0.78, speed));
 
       if (Math.abs(speed) > 0.01) {
         const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-        playerCar.rotation.y += turn * 0.036 * Math.sign(speed);
+        playerCar.rotation.y += turn * 0.034 * Math.sign(speed);
       }
 
       const nextX = playerCar.position.x + Math.sin(playerCar.rotation.y) * speed;
@@ -590,7 +607,7 @@
       camera.position.lerp(playerCar.position.clone().add(camOffset), 0.14);
       camera.lookAt(playerCar.position.x, playerCar.position.y + 1.5, playerCar.position.z);
 
-      speedBoxEl.textContent = `${Math.round(Math.abs(speed) * 125)} km/s`;
+      speedBoxEl.textContent = `${Math.round(Math.abs(speed) * 150)} km/s`;
 
       renderer.render(scene, camera);
     }
