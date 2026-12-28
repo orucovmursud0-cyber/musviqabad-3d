@@ -107,65 +107,17 @@
     scene.fog = new THREE.FogExp2(0x82cbe6, 0.00072);
 
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1600);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
     document.body.appendChild(renderer.domElement);
 
     const sun = new THREE.DirectionalLight(0xfffbeb, 1.32);
     sun.position.set(110, 170, 90);
     scene.add(sun);
 
-    const ambient = new THREE.AmbientLight(0xffffff, 0.72);
+    const ambient = new THREE.AmbientLight(0xffffff, 0.74);
     scene.add(ambient);
-
-    // Titrəmə yaratmayan yüngül atmosfer shader-i
-    const sharedShaderUniforms = {
-      uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4).normalize() },
-      uDaylight: { value: 1.0 },
-      uHorizonTint: { value: new THREE.Color(0x82cbe6) }
-    };
-
-    function applyAtmosphereShader(material, heightBoost = 0.0) {
-      material.onBeforeCompile = (shader) => {
-        shader.uniforms.uSunDir = sharedShaderUniforms.uSunDir;
-        shader.uniforms.uDaylight = sharedShaderUniforms.uDaylight;
-        shader.uniforms.uHorizonTint = sharedShaderUniforms.uHorizonTint;
-        shader.uniforms.uHeightBoost = { value: heightBoost };
-
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-             varying vec3 vCustomWorldPos;`
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-             vCustomWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
-          );
-
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-             uniform float uDaylight;
-             uniform vec3 uHorizonTint;
-             uniform float uHeightBoost;
-             varying vec3 vCustomWorldPos;`
-          )
-          .replace(
-            '#include <dithering_fragment>',
-            `
-             float aoBand = clamp(0.88 + vCustomWorldPos.y * 0.002 + uHeightBoost * 0.04, 0.86, 1.06);
-             float distFade = clamp(length(vCustomWorldPos.xz) / 1500.0, 0.0, 0.28);
-             gl_FragColor.rgb *= aoBand;
-             gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizonTint, distFade * (0.45 + 0.45 * (1.0 - uDaylight)));
-             #include <dithering_fragment>`
-          );
-      };
-      material.customProgramCacheKey = () => `musviqabad-clean-${heightBoost.toFixed(2)}`;
-    }
 
     function makeGrassGroundTexture() {
       const c = document.createElement('canvas');
@@ -283,14 +235,38 @@
       makeModernFacadeTexture(t.wall, t.glass, t.accent, idx)
     );
 
+    const sharedWallMats = modernThemes.map((t, idx) => new THREE.MeshStandardMaterial({
+      map: modernTexList[idx],
+      roughness: 0.62,
+      metalness: 0.06
+    }));
+    const sharedTrimMats = modernThemes.map((t) => new THREE.MeshStandardMaterial({
+      color: t.trim,
+      roughness: 0.56,
+      metalness: 0.18
+    }));
+
+    const sharedDoorMat = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.7 });
+    const sharedWinGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0c4a6e,
+      emissiveIntensity: 0.2,
+      roughness: 0.22
+    });
+    const sharedRoofMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.78 });
+    const sharedFenceMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3b, roughness: 0.85 });
+    const sharedPostMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 });
+    const sharedTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.92 });
+    const sharedNeedleMat = new THREE.MeshStandardMaterial({ color: 0x1f5c2e, roughness: 0.85 });
+
     const cafeTex = makeSignTexture('KAFE', '#451a03', '#fde68a');
     const pharmacyTex = makeSignTexture('APTEK +', '#064e3b', '#6ee7b7');
     const schoolTex = makeSignTexture('MƏKTƏB', '#1e3a8a', '#bae6fd');
 
-    const groundMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92 });
-    applyAtmosphereShader(groundMat, 0.0);
-
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(5600, 5600), groundMat);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(5600, 5600),
+      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95 })
+    );
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
@@ -302,9 +278,9 @@
     const streetLights = [];
     const trafficLights = [];
 
-    const streetCoords = [-540, -420, -300, -180, -60, 60, 180, 300, 420, 540];
+    const streetCoords = [-660, -540, -420, -300, -180, -60, 60, 180, 300, 420, 540, 660];
     const roadWidth = 18;
-    const roadHalfClearance = 13.0;
+    const roadHalfClearance = 12.5;
 
     function isClearOfRoads(x, z, hw, hd) {
       for (const s of streetCoords) {
@@ -316,80 +292,44 @@
 
     function createRealisticBuilding(w, h, d, idx, signTex = null) {
       const g = new THREE.Group();
-      const theme = modernThemes[idx % modernThemes.length];
-
-      const wallMat = new THREE.MeshStandardMaterial({
-        map: modernTexList[idx % modernTexList.length],
-        roughness: 0.58,
-        metalness: 0.08
-      });
-      applyAtmosphereShader(wallMat, 0.5);
-
-      const trimMat = new THREE.MeshStandardMaterial({
-        color: theme.trim,
-        roughness: 0.52,
-        metalness: 0.22
-      });
-      applyAtmosphereShader(trimMat, 0.4);
-
-      const doorMat = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.65 });
-      const winGlassMat = new THREE.MeshStandardMaterial({
-        color: theme.glass,
-        emissive: 0x0c4a6e,
-        emissiveIntensity: 0.22,
-        roughness: 0.18
-      });
+      const tIdx = idx % modernThemes.length;
+      const wallMat = sharedWallMats[tIdx];
+      const trimMat = sharedTrimMats[tIdx];
 
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
       body.position.y = h / 2;
       g.add(body);
 
-      const sideW = Math.min(6.0, w * 0.24);
-      const sideH = h * 0.75;
-      const sideD = d * 0.55;
+      const sideW = Math.min(5.5, w * 0.22);
+      const sideH = h * 0.74;
+      const sideD = d * 0.54;
       const sideBlock = new THREE.Mesh(new THREE.BoxGeometry(sideW, sideH, sideD), wallMat);
       sideBlock.position.set(w / 2 + sideW * 0.35, sideH / 2, -d * 0.1);
       g.add(sideBlock);
 
-      for (let beltY = 9; beltY < h - 2; beltY += 9) {
-        const belt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.42, d + 0.45), trimMat);
-        belt.position.y = beltY;
-        g.add(belt);
-      }
-
       const topW = w * 0.72;
       const topD = d * 0.72;
-      const topH = Math.min(4.2, h * 0.12);
+      const topH = Math.min(4.0, h * 0.12);
       const upper = new THREE.Mesh(new THREE.BoxGeometry(topW, topH, topD), trimMat);
       upper.position.y = h + topH / 2;
       g.add(upper);
 
-      const balconyW = w * 0.66;
+      const balconyW = w * 0.64;
       const balconyY = Math.min(h - 3.0, 9.5);
-      const balconySlab = new THREE.Mesh(new THREE.BoxGeometry(balconyW, 0.7, 1.8), trimMat);
-      balconySlab.position.set(0, balconyY, d / 2 + 0.85);
-      g.add(balconySlab);
-
+      const balconySlab = new THREE.Mesh(new THREE.BoxGeometry(balconyW, 0.7, 1.75), trimMat);
+      balconySlab.position.set(0, balconyY, d / 2 + 0.8);
       const railTop = new THREE.Mesh(new THREE.BoxGeometry(balconyW, 0.14, 0.14), trimMat);
-      railTop.position.set(0, balconyY + 1.0, d / 2 + 1.7);
-      g.add(railTop);
+      railTop.position.set(0, balconyY + 0.95, d / 2 + 1.62);
+      g.add(balconySlab, railTop);
 
-      for (let rx = -balconyW / 2 + 0.8; rx <= balconyW / 2 - 0.8; rx += 2.4) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 0.12), trimMat);
-        post.position.set(rx, balconyY + 0.5, d / 2 + 1.7);
-        g.add(post);
-      }
-
-      const portalRoof = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.42, 1.9), trimMat);
-      portalRoof.position.set(0, 3.5, d / 2 + 0.8);
-      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.7, 3.3, 0.45), trimMat);
-      doorFrame.position.set(0, 1.65, d / 2 + 0.18);
-      const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(2.1, 3.0, 0.5), doorMat);
-      doorLeaf.position.set(0, 1.5, d / 2 + 0.2);
-      g.add(portalRoof, doorFrame, doorLeaf);
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.2, 0.42), trimMat);
+      doorFrame.position.set(0, 1.6, d / 2 + 0.16);
+      const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.9, 0.48), sharedDoorMat);
+      doorLeaf.position.set(0, 1.45, d / 2 + 0.18);
+      g.add(doorFrame, doorLeaf);
 
       [-w * 0.28, w * 0.28].forEach(px => {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.9, 0.32), winGlassMat);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.85, 0.3), sharedWinGlassMat);
         win.position.set(px, 2.2, d / 2 + 0.14);
         g.add(win);
       });
@@ -409,73 +349,42 @@
 
     function createRealisticCottage(w, h, d, idx) {
       const g = new THREE.Group();
-      const theme = modernThemes[idx % modernThemes.length];
-
-      const wallMat = new THREE.MeshStandardMaterial({ color: theme.wall, roughness: 0.76 });
-      applyAtmosphereShader(wallMat, 0.2);
-
-      const roofMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.75 });
-      applyAtmosphereShader(roofMat, 0.25);
+      const tIdx = idx % modernThemes.length;
+      const wallMat = sharedWallMats[tIdx];
 
       const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
       wall.position.y = h / 2;
       g.add(wall);
 
-      const porchStep = new THREE.Mesh(
-        new THREE.BoxGeometry(3.2, 0.42, 1.7),
-        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 })
-      );
-      porchStep.position.set(-1.7, 0.21, d / 2 + 0.8);
-      g.add(porchStep);
-
-      const door = new THREE.Mesh(
-        new THREE.BoxGeometry(1.5, 2.5, 0.35),
-        new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.7 })
-      );
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 0.35), sharedDoorMat);
       door.position.set(-1.7, 1.25, d / 2 + 0.14);
       g.add(door);
 
-      const glassMat = new THREE.MeshStandardMaterial({
-        color: 0x7dd3fc,
-        emissive: 0x0369a1,
-        emissiveIntensity: 0.24,
-        roughness: 0.18
-      });
-
-      const frontWin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.4, 0.35), glassMat);
+      const frontWin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.4, 0.35), sharedWinGlassMat);
       frontWin.position.set(1.9, 2.1, d / 2 + 0.14);
-      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.4, 2.0), glassMat);
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.4, 2.0), sharedWinGlassMat);
       sideWin.position.set(w / 2 + 0.14, 2.1, 0);
       g.add(frontWin, sideWin);
 
       const pitchedRoof = new THREE.Mesh(
         new THREE.ConeGeometry(Math.max(w, d) * 0.74, 3.2, 4),
-        roofMat
+        sharedRoofMat
       );
       pitchedRoof.rotation.y = Math.PI / 4;
       pitchedRoof.position.y = h + 1.6;
       g.add(pitchedRoof);
 
-      const chimney = new THREE.Mesh(
-        new THREE.BoxGeometry(1.0, 2.0, 1.0),
-        new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.85 })
-      );
-      chimney.position.set(w * 0.25, h + 2.2, -d * 0.15);
-      g.add(chimney);
+      const yardW = w + 8;
+      const yardD = d + 8;
+      const fenceH = 1.55;
 
-      const yardW = w + 9;
-      const yardD = d + 9;
-      const fenceH = 1.6;
-      const fenceMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3b, roughness: 0.85 });
-      const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 });
-
-      const frontFence = new THREE.Mesh(new THREE.BoxGeometry(yardW, fenceH, 0.26), fenceMat);
+      const frontFence = new THREE.Mesh(new THREE.BoxGeometry(yardW, fenceH, 0.24), sharedFenceMat);
       frontFence.position.set(0, fenceH / 2, yardD / 2);
-      const backFence = new THREE.Mesh(new THREE.BoxGeometry(yardW, fenceH, 0.26), fenceMat);
+      const backFence = new THREE.Mesh(new THREE.BoxGeometry(yardW, fenceH, 0.24), sharedFenceMat);
       backFence.position.set(0, fenceH / 2, -yardD / 2);
-      const leftFence = new THREE.Mesh(new THREE.BoxGeometry(0.26, fenceH, yardD), fenceMat);
+      const leftFence = new THREE.Mesh(new THREE.BoxGeometry(0.24, fenceH, yardD), sharedFenceMat);
       leftFence.position.set(-yardW / 2, fenceH / 2, 0);
-      const rightFence = new THREE.Mesh(new THREE.BoxGeometry(0.26, fenceH, yardD), fenceMat);
+      const rightFence = new THREE.Mesh(new THREE.BoxGeometry(0.24, fenceH, yardD), sharedFenceMat);
       rightFence.position.set(yardW / 2, fenceH / 2, 0);
 
       g.add(frontFence, backFence, leftFence, rightFence);
@@ -486,25 +395,22 @@
         [-yardW / 2, yardD / 2],
         [yardW / 2, yardD / 2]
       ].forEach(([px, pz]) => {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, fenceH + 0.3, 0.42), postMat);
-        post.position.set(px, (fenceH + 0.3) / 2, pz);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, fenceH + 0.25, 0.4), sharedPostMat);
+        post.position.set(px, (fenceH + 0.25) / 2, pz);
         g.add(post);
       });
 
       return g;
     }
 
-    function createPineTree(scale = 1.9) {
+    function createPineTree(scale = 1.95) {
       const g = new THREE.Group();
       const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.35 * scale, 0.52 * scale, 3.8 * scale, 7),
-        new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.92 })
+        new THREE.CylinderGeometry(0.35 * scale, 0.52 * scale, 3.8 * scale, 6),
+        sharedTrunkMat
       );
       trunk.position.y = 1.9 * scale;
       g.add(trunk);
-
-      const needleMat = new THREE.MeshStandardMaterial({ color: 0x1f5c2e, roughness: 0.85 });
-      applyAtmosphereShader(needleMat, 0.3);
 
       const tiers = [
         { r: 2.9 * scale, h: 5.0 * scale, y: 5.3 * scale },
@@ -513,7 +419,7 @@
         { r: 1.1 * scale, h: 3.0 * scale, y: 13.0 * scale }
       ];
       tiers.forEach(t => {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 8), needleMat);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 7), sharedNeedleMat);
         cone.position.y = t.y;
         g.add(cone);
       });
@@ -523,14 +429,14 @@
     function createLampPole(armDirX = -1, withLight = false) {
       const g = new THREE.Group();
       const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.18, 8.2, 7),
-        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 })
+        new THREE.CylinderGeometry(0.14, 0.18, 8.2, 6),
+        sharedPostMat
       );
       post.position.y = 4.1;
 
       const arm = new THREE.Mesh(
         new THREE.BoxGeometry(1.7, 0.2, 0.22),
-        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 })
+        sharedPostMat
       );
       arm.position.set(armDirX * 0.8, 8.15, 0);
 
@@ -539,7 +445,7 @@
         emissive: 0x000000,
         roughness: 0.25
       });
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 10), bulbMat);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), bulbMat);
       bulb.position.set(armDirX * 1.55, 7.82, 0);
 
       g.add(post, arm, bulb);
@@ -560,8 +466,8 @@
       g.rotation.y = rotY;
 
       const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.15, 0.19, 6.5, 7),
-        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.4, roughness: 0.6 })
+        new THREE.CylinderGeometry(0.15, 0.19, 6.5, 6),
+        sharedPostMat
       );
       pole.position.y = 3.25;
       g.add(pole);
@@ -602,43 +508,44 @@
       });
     }
 
-    // Z-fighting olmadan yollar və kəsişmələr
-    const roadMatNS = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.82 });
-    const roadMatEW = new THREE.MeshStandardMaterial({ map: asphaltTex.clone(), roughness: 0.82 });
-    roadMatEW.map.needsUpdate = true;
+    const roadMatNS = new THREE.MeshStandardMaterial({
+      map: asphaltTex,
+      roughness: 0.82,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const roadMatEW = new THREE.MeshStandardMaterial({
+      map: asphaltTex,
+      roughness: 0.82,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    });
     const curbMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
-    const junctionMat = new THREE.MeshStandardMaterial({ color: 0x24272c, roughness: 0.84 });
 
     let lightCounter = 0;
     streetCoords.forEach((pos, idx) => {
       const curbNS = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth + 2.0, 2800), curbMat);
       curbNS.rotation.x = -Math.PI / 2;
-      curbNS.position.set(pos, 0.012, 0);
+      curbNS.position.set(pos, 0.01, 0);
 
       const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth, 2800), roadMatNS);
       roadNS.rotation.x = -Math.PI / 2;
-      roadNS.position.set(pos, 0.024, 0);
+      roadNS.position.set(pos, 0.02, 0);
 
       const curbEW = new THREE.Mesh(new THREE.PlaneGeometry(2800, roadWidth + 2.0), curbMat);
       curbEW.rotation.x = -Math.PI / 2;
-      curbEW.position.set(0, 0.014, pos);
+      curbEW.position.set(0, 0.015, pos);
 
       const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(2800, roadWidth), roadMatEW);
       roadEW.rotation.x = -Math.PI / 2;
-      roadEW.position.set(0, 0.032, pos);
+      roadEW.position.set(0, 0.025, pos);
 
       worldGroup.add(curbNS, roadNS, curbEW, roadEW);
 
-      // Kəsişmə mərkəzlərində xətt üst-üstə düşməsini gizlədən təmiz kəsişmə kvadratı
-      streetCoords.forEach((otherPos) => {
-        const junc = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth, roadWidth), junctionMat);
-        junc.rotation.x = -Math.PI / 2;
-        junc.position.set(pos, 0.04, otherPos);
-        worldGroup.add(junc);
-      });
-
       for (let z = -900; z <= 900; z += 180) {
-        const hasPtLight = lightCounter % 4 === 0;
+        const hasPtLight = lightCounter % 5 === 0;
         const pole = createLampPole(-1, hasPtLight);
         pole.position.set(pos + roadWidth / 2 + 2.2, 0, z);
         worldGroup.add(pole);
@@ -647,14 +554,14 @@
         lightCounter++;
 
         if (Math.abs(z) % 360 !== 0) {
-          const pine = createPineTree(1.85 + (Math.abs(z + idx * 30) % 3) * 0.12);
+          const pine = createPineTree(1.9 + (Math.abs(z + idx * 30) % 3) * 0.12);
           pine.position.set(pos - roadWidth / 2 - 5.2, 0, z + 55);
           worldGroup.add(pine);
         }
       }
     });
 
-    const signalIntersections = [-420, -300, -180, -60, 60, 180, 300, 420];
+    const signalIntersections = [-540, -420, -300, -180, -60, 60, 180, 300, 420, 540];
     let sigGroupId = 0;
     for (const ix of signalIntersections) {
       for (const iz of signalIntersections) {
@@ -666,22 +573,23 @@
       }
     }
 
-    // 320-380 arası bina/obyekt
-    const blockCenters = [-600, -480, -360, -240, -120, 0, 120, 240, 360, 480, 600];
+    // 400 - 500 arası bina
+    const blockCenters = [-720, -600, -480, -360, -240, -120, 0, 120, 240, 360, 480, 600, 720];
     let bIndex = 0;
     for (const bx of blockCenters) {
       for (const bz of blockCenters) {
         if (streetCoords.includes(bx) || streetCoords.includes(bz)) continue;
+        if (buildingColliders.length >= 460) break;
 
-        const kind = bIndex % 6;
+        const kind = bIndex % 5;
 
-        if (kind === 0 || kind === 3 || kind === 5) {
-          [-24, 24].forEach((dz, subIdx) => {
-            if (buildingColliders.length >= 360) return;
+        if (kind === 0 || kind === 2 || kind === 4) {
+          [-26, 26].forEach((dz, subIdx) => {
+            if (buildingColliders.length >= 460) return;
             const floors = 8 + ((bIndex + subIdx) % 13);
             const h = floors * 3.0;
             const w = 20 + ((bIndex + subIdx) % 3) * 3;
-            const d = 30 + ((bIndex + subIdx) % 3) * 4;
+            const d = 28 + ((bIndex + subIdx) % 3) * 4;
             const cx = bx;
             const cz = bz + dz;
             if (isClearOfRoads(cx, cz, w / 2, d / 2)) {
@@ -692,7 +600,7 @@
             }
           });
         } else if (kind === 1) {
-          if (buildingColliders.length < 360) {
+          if (buildingColliders.length < 460) {
             const w1 = 17, d1 = 20, h1 = 12;
             const x1 = bx - 12, z1 = bz;
             if (isClearOfRoads(x1, z1, w1 / 2, d1 / 2)) {
@@ -702,7 +610,7 @@
               buildingColliders.push({ x: x1, z: z1, hw: w1 / 2, hd: d1 / 2 });
             }
           }
-          if (buildingColliders.length < 360) {
+          if (buildingColliders.length < 460) {
             const w2 = 17, d2 = 20, h2 = 13;
             const x2 = bx + 12, z2 = bz;
             if (isClearOfRoads(x2, z2, w2 / 2, d2 / 2)) {
@@ -712,31 +620,21 @@
               buildingColliders.push({ x: x2, z: z2, hw: w2 / 2, hd: d2 / 2 });
             }
           }
-        } else if (kind === 2) {
-          if (buildingColliders.length < 360) {
-            const w = 30, d = 38, h = 20;
-            if (isClearOfRoads(bx, bz, w / 2, d / 2)) {
-              const school = createRealisticBuilding(w, h, d, bIndex, schoolTex);
-              school.position.set(bx, 0, bz);
-              worldGroup.add(school);
-              buildingColliders.push({ x: bx, z: bz, hw: w / 2, hd: d / 2 });
-            }
-          }
         } else {
-          [[-13, -13], [13, 13]].forEach(([ox, oz], cIdx) => {
-            if (buildingColliders.length >= 360) return;
+          [[-14, -14], [14, 14]].forEach(([ox, oz], cIdx) => {
+            if (buildingColliders.length >= 460) return;
             const w = 10.5, d = 11.5, h = 7.0;
             const cx = bx + ox, cz = bz + oz;
-            if (isClearOfRoads(cx, cz, (w + 9) / 2, (d + 9) / 2)) {
+            if (isClearOfRoads(cx, cz, (w + 8) / 2, (d + 8) / 2)) {
               const cot = createRealisticCottage(w, h, d, bIndex + cIdx);
               cot.position.set(cx, 0, cz);
               worldGroup.add(cot);
-              buildingColliders.push({ x: cx, z: cz, hw: (w + 9) / 2, hd: (d + 9) / 2 });
+              buildingColliders.push({ x: cx, z: cz, hw: (w + 8) / 2, hd: (d + 8) / 2 });
             }
           });
         }
 
-        if (bIndex % 2 === 0) {
+        if (bIndex % 3 === 0) {
           const p1 = createPineTree(1.95);
           p1.position.set(bx + 24, 0, bz + 50);
           worldGroup.add(p1);
@@ -744,6 +642,7 @@
 
         bIndex++;
       }
+      if (buildingColliders.length >= 460) break;
     }
 
     function createPlayerCar(colorHex = 0xdc2626) {
@@ -797,7 +696,7 @@
         g.add(pipe);
       });
 
-      const wheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.38, 10);
+      const wheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.38, 8);
       wheelGeo.rotateZ(Math.PI / 2);
       const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
       [
@@ -943,7 +842,7 @@
       if (performance && performance.memory && performance.memory.usedJSHeapSize) {
         return Math.round(performance.memory.usedJSHeapSize / (1024 * 1024));
       }
-      return Math.round(92 + worldGroup.children.length * 0.28);
+      return Math.round(90 + worldGroup.children.length * 0.25);
     }
 
     const dayDurationSec = 360;
@@ -1029,10 +928,6 @@
       sun.intensity = 0.22 + daylight * 1.15;
       ambient.intensity = 0.24 + daylight * 0.55;
       sun.position.set(Math.cos(frac * Math.PI * 2) * 140, Math.max(15, daylight * 165), 80);
-
-      sharedShaderUniforms.uSunDir.value.copy(sun.position).normalize();
-      sharedShaderUniforms.uDaylight.value = daylight;
-      sharedShaderUniforms.uHorizonTint.value.copy(skyColor);
 
       const isNight = daylight < 0.42;
       if (playerCar.userData.headlight) {
