@@ -104,7 +104,7 @@
     const scene = new THREE.Scene();
     const skyColor = new THREE.Color(0x82cbe6);
     scene.background = skyColor;
-    scene.fog = new THREE.FogExp2(0x82cbe6, 0.00075);
+    scene.fog = new THREE.FogExp2(0x82cbe6, 0.00072);
 
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1600);
     const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -112,22 +112,79 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     document.body.appendChild(renderer.domElement);
 
-    const sun = new THREE.DirectionalLight(0xfffbeb, 1.3);
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.32);
     sun.position.set(110, 170, 90);
     scene.add(sun);
 
     const ambient = new THREE.AmbientLight(0xffffff, 0.72);
     scene.add(ambient);
 
+    // Yüngül xüsusi shader: hündürlük/kölgə keçidi və atmosfer uyğunlaşması
+    const sharedShaderUniforms = {
+      uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4).normalize() },
+      uDaylight: { value: 1.0 },
+      uHorizonTint: { value: new THREE.Color(0x82cbe6) }
+    };
+
+    function applyAtmosphereShader(material, heightBoost = 0.0) {
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.uSunDir = sharedShaderUniforms.uSunDir;
+        shader.uniforms.uDaylight = sharedShaderUniforms.uDaylight;
+        shader.uniforms.uHorizonTint = sharedShaderUniforms.uHorizonTint;
+        shader.uniforms.uHeightBoost = { value: heightBoost };
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+             varying vec3 vWorldPosCustom;
+             varying vec3 vWorldNormalCustom;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+             vec4 wpCustom = modelMatrix * vec4(transformed, 1.0);
+             vWorldPosCustom = wpCustom.xyz;
+             vWorldNormalCustom = normalize(mat3(modelMatrix) * objectNormal);`
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+             uniform vec3 uSunDir;
+             uniform float uDaylight;
+             uniform vec3 uHorizonTint;
+             uniform float uHeightBoost;
+             varying vec3 vWorldPosCustom;
+             varying vec3 vWorldNormalCustom;`
+          )
+          .replace(
+            '#include <dithering_fragment>',
+            `
+             float sunAlign = dot(normalize(vWorldNormalCustom), normalize(uSunDir));
+             float rimLight = pow(clamp(1.0 - abs(sunAlign), 0.0, 1.0), 3.0) * 0.14;
+             float aoBand = clamp(0.84 + vWorldPosCustom.y * 0.003 + uHeightBoost * 0.05, 0.82, 1.08);
+             float distFade = clamp(length(vWorldPosCustom.xz) / 1450.0, 0.0, 0.32);
+
+             gl_FragColor.rgb *= aoBand;
+             gl_FragColor.rgb += gl_FragColor.rgb * rimLight * (0.35 + 0.65 * uDaylight);
+             gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorizonTint, distFade * (0.55 + 0.45 * (1.0 - uDaylight)));
+             #include <dithering_fragment>`
+          );
+      };
+      material.customProgramCacheKey = () => `musviqabad-shader-${heightBoost.toFixed(2)}`;
+    }
+
     function makeGrassGroundTexture() {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#659142';
+      ctx.fillStyle = '#638f40';
       ctx.fillRect(0, 0, 256, 256);
 
       for (let i = 0; i < 36; i++) {
-        ctx.fillStyle = i % 2 === 0 ? '#578036' : '#749f4d';
+        ctx.fillStyle = i % 2 === 0 ? '#557d34' : '#729c4b';
         ctx.beginPath();
         ctx.arc(Math.random() * 256, Math.random() * 256, 14 + Math.random() * 24, 0, Math.PI * 2);
         ctx.fill();
@@ -239,10 +296,10 @@
     const pharmacyTex = makeSignTexture('APTEK +', '#064e3b', '#6ee7b7');
     const schoolTex = makeSignTexture('MƏKTƏB', '#1e3a8a', '#bae6fd');
 
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(5600, 5600),
-      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95 })
-    );
+    const groundMat = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92 });
+    applyAtmosphereShader(groundMat, 0.0);
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(5600, 5600), groundMat);
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
@@ -266,30 +323,35 @@
       return true;
     }
 
-    // Girinti-çıxıntılı, balkonlu, qapılı və pəncərəli müasir bina
-    function createModernBuilding(w, h, d, idx, signTex = null) {
+    // Daha real memarlıq detallı bina: sütunlu giriş, aralıq mərtəbə kəmərləri, balkon və damüstü blok
+    function createRealisticBuilding(w, h, d, idx, signTex = null) {
       const g = new THREE.Group();
       const theme = modernThemes[idx % modernThemes.length];
+
       const wallMat = new THREE.MeshStandardMaterial({
         map: modernTexList[idx % modernTexList.length],
-        roughness: 0.55,
-        metalness: 0.1
+        roughness: 0.58,
+        metalness: 0.08
       });
+      applyAtmosphereShader(wallMat, 0.5);
+
       const trimMat = new THREE.MeshStandardMaterial({
         color: theme.trim,
-        roughness: 0.5,
-        metalness: 0.25
+        roughness: 0.52,
+        metalness: 0.22
       });
+      applyAtmosphereShader(trimMat, 0.4);
+
       const doorMat = new THREE.MeshStandardMaterial({
         color: 0x3b2314,
         roughness: 0.65,
-        metalness: 0.15
+        metalness: 0.12
       });
       const winGlassMat = new THREE.MeshStandardMaterial({
         color: theme.glass,
         emissive: 0x0c4a6e,
-        emissiveIntensity: 0.25,
-        roughness: 0.2,
+        emissiveIntensity: 0.22,
+        roughness: 0.18,
         metalness: 0.35
       });
 
@@ -298,48 +360,61 @@
       body.position.y = h / 2;
       g.add(body);
 
-      // Yan çıxıntı bloku (girinti-çıxıntı yaratmaq üçün)
+      // Yan həcm çıxıntısı (girinti-çıxıntı)
       const sideW = Math.min(6.5, w * 0.26);
-      const sideH = h * 0.72;
-      const sideD = d * 0.55;
+      const sideH = h * 0.75;
+      const sideD = d * 0.58;
       const sideBlock = new THREE.Mesh(new THREE.BoxGeometry(sideW, sideH, sideD), wallMat);
-      sideBlock.position.set(w / 2 + sideW * 0.35, sideH / 2, -d * 0.12);
+      sideBlock.position.set(w / 2 + sideW * 0.35, sideH / 2, -d * 0.1);
       g.add(sideBlock);
 
-      // Yuxarı pillə
+      // Mərtəbə kəmərləri (hər 9 metrdə bir çıxıntı zolağı)
+      for (let beltY = 9; beltY < h - 2; beltY += 9) {
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.45, d + 0.5), trimMat);
+        belt.position.y = beltY;
+        g.add(belt);
+      }
+
+      // Yuxarı mərtəbə pilləsi və damüstü qurğu
       const topW = w * 0.72;
       const topD = d * 0.72;
-      const topH = Math.min(4.2, h * 0.12);
+      const topH = Math.min(4.4, h * 0.12);
       const upper = new THREE.Mesh(new THREE.BoxGeometry(topW, topH, topD), trimMat);
       upper.position.y = h + topH / 2;
       g.add(upper);
 
-      // Ön tərəfdə balkon və məhəccər çubuqları
-      const balconyW = w * 0.66;
+      const penthouse = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 2.4, d * 0.34), wallMat);
+      penthouse.position.set(-w * 0.12, h + topH + 1.2, -d * 0.1);
+      g.add(penthouse);
+
+      // Ön balkon və məhəccər
+      const balconyW = w * 0.68;
       const balconyY = Math.min(h - 3.0, 9.5);
-      const balconySlab = new THREE.Mesh(new THREE.BoxGeometry(balconyW, 0.75, 1.8), trimMat);
-      balconySlab.position.set(0, balconyY, d / 2 + 0.85);
+      const balconySlab = new THREE.Mesh(new THREE.BoxGeometry(balconyW, 0.75, 1.9), trimMat);
+      balconySlab.position.set(0, balconyY, d / 2 + 0.9);
       g.add(balconySlab);
 
       const railTop = new THREE.Mesh(new THREE.BoxGeometry(balconyW, 0.14, 0.14), trimMat);
-      railTop.position.set(0, balconyY + 1.05, d / 2 + 1.7);
+      railTop.position.set(0, balconyY + 1.05, d / 2 + 1.8);
       g.add(railTop);
 
       for (let rx = -balconyW / 2 + 0.8; rx <= balconyW / 2 - 0.8; rx += 2.2) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, 0.12), trimMat);
-        post.position.set(rx, balconyY + 0.52, d / 2 + 1.7);
+        post.position.set(rx, balconyY + 0.52, d / 2 + 1.8);
         g.add(post);
       }
 
-      // 1-ci mərtəbədə giriş qapısı və yanında pəncərələr
-      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.3, 0.45), trimMat);
-      doorFrame.position.set(0, 1.65, d / 2 + 0.18);
-      const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(2.1, 3.0, 0.5), doorMat);
-      doorLeaf.position.set(0, 1.5, d / 2 + 0.2);
-      g.add(doorFrame, doorLeaf);
+      // Giriş portalı, qapı və pəncərələr
+      const portalRoof = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.45, 2.0), trimMat);
+      portalRoof.position.set(0, 3.55, d / 2 + 0.85);
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.4, 0.5), trimMat);
+      doorFrame.position.set(0, 1.7, d / 2 + 0.2);
+      const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.1, 0.55), doorMat);
+      doorLeaf.position.set(0, 1.55, d / 2 + 0.22);
+      g.add(portalRoof, doorFrame, doorLeaf);
 
       [-w * 0.28, w * 0.28].forEach(px => {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.9, 0.35), winGlassMat);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.0, 0.35), winGlassMat);
         win.position.set(px, 2.2, d / 2 + 0.15);
         g.add(win);
       });
@@ -357,51 +432,70 @@
       return g;
     }
 
-    // Qapısı, şüşəli pəncərələri və çiti olan həyət evi
-    function createCottageWithFence(w, h, d, idx) {
+    // Daha real həyət evi: pillə, eyvan, qapı, şüşəli pəncərələr, baca, dam və çit
+    function createRealisticCottage(w, h, d, idx) {
       const g = new THREE.Group();
       const theme = modernThemes[idx % modernThemes.length];
-      const wall = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d),
-        new THREE.MeshStandardMaterial({ color: theme.wall, roughness: 0.75 })
-      );
+
+      const wallMat = new THREE.MeshStandardMaterial({ color: theme.wall, roughness: 0.76 });
+      applyAtmosphereShader(wallMat, 0.2);
+
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.75 });
+      applyAtmosphereShader(roofMat, 0.25);
+
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
       wall.position.y = h / 2;
       g.add(wall);
 
-      // Qapı (ön divarda)
+      // Ön giriş pilləsi və kiçik eyvan kölgəliyi
+      const porchStep = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 0.45, 1.8),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 })
+      );
+      porchStep.position.set(-1.8, 0.22, d / 2 + 0.85);
+      g.add(porchStep);
+
       const door = new THREE.Mesh(
-        new THREE.BoxGeometry(1.5, 2.5, 0.35),
+        new THREE.BoxGeometry(1.55, 2.55, 0.35),
         new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.7 })
       );
-      door.position.set(-1.8, 1.25, d / 2 + 0.12);
+      door.position.set(-1.8, 1.28, d / 2 + 0.14);
       g.add(door);
 
-      // Şüşəli pəncərələr
       const glassMat = new THREE.MeshStandardMaterial({
         color: 0x7dd3fc,
         emissive: 0x0369a1,
-        emissiveIntensity: 0.25,
-        roughness: 0.2
+        emissiveIntensity: 0.24,
+        roughness: 0.18,
+        metalness: 0.3
       });
-      const frontWin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.4, 0.35), glassMat);
-      frontWin.position.set(2.0, 2.1, d / 2 + 0.12);
-      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.4, 2.0), glassMat);
-      sideWin.position.set(w / 2 + 0.12, 2.1, 0);
+
+      const frontWin = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.45, 0.35), glassMat);
+      frontWin.position.set(2.0, 2.15, d / 2 + 0.14);
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.45, 2.1), glassMat);
+      sideWin.position.set(w / 2 + 0.14, 2.15, 0);
       g.add(frontWin, sideWin);
 
-      // Dam
+      // Maili dam və baca
       const pitchedRoof = new THREE.Mesh(
-        new THREE.ConeGeometry(Math.max(w, d) * 0.72, 3.2, 4),
-        new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.78 })
+        new THREE.ConeGeometry(Math.max(w, d) * 0.74, 3.3, 4),
+        roofMat
       );
       pitchedRoof.rotation.y = Math.PI / 4;
-      pitchedRoof.position.y = h + 1.6;
+      pitchedRoof.position.y = h + 1.65;
       g.add(pitchedRoof);
 
-      // Həyət çiti
+      const chimney = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 2.2, 1.1),
+        new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.85 })
+      );
+      chimney.position.set(w * 0.25, h + 2.4, -d * 0.15);
+      g.add(chimney);
+
+      // Çit
       const yardW = w + 10;
       const yardD = d + 10;
-      const fenceH = 1.6;
+      const fenceH = 1.65;
       const fenceMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3b, roughness: 0.85 });
       const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 });
 
@@ -430,7 +524,6 @@
       return g;
     }
 
-    // Əvvəlki iri şam ağacı ölçüsü
     function createPineTree(scale = 2.0) {
       const g = new THREE.Group();
       const trunk = new THREE.Mesh(
@@ -441,6 +534,8 @@
       g.add(trunk);
 
       const needleMat = new THREE.MeshStandardMaterial({ color: 0x1f5c2e, roughness: 0.85 });
+      applyAtmosphereShader(needleMat, 0.3);
+
       const tiers = [
         { r: 3.1 * scale, h: 5.4 * scale, y: 5.8 * scale },
         { r: 2.5 * scale, h: 4.8 * scale, y: 9.0 * scale },
@@ -455,7 +550,6 @@
       return g;
     }
 
-    // Yumru lampalı və qolu yola tərəf çevrilmiş dirək
     function createLampPole(armDirX = -1, withLight = false) {
       const g = new THREE.Group();
       const post = new THREE.Mesh(
@@ -464,14 +558,12 @@
       );
       post.position.y = 4.1;
 
-      // Yola tərəf əyilən qol
       const arm = new THREE.Mesh(
         new THREE.BoxGeometry(1.7, 0.2, 0.22),
         new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 })
       );
       arm.position.set(armDirX * 0.8, 8.15, 0);
 
-      // Yumru lampa başlığı
       const bulbMat = new THREE.MeshStandardMaterial({
         color: 0xfef9c3,
         emissive: 0x000000,
@@ -563,7 +655,6 @@
 
       for (let z = -900; z <= 900; z += 180) {
         const hasPtLight = lightCounter % 4 === 0;
-        // Dirək yolun sağ kənarındadır (pos + roadWidth/2 + 2.2), ona görə yola tərəf -1 istiqamətində baxır
         const pole = createLampPole(-1, hasPtLight);
         pole.position.set(pos + roadWidth / 2 + 2.2, 0, z);
         worldGroup.add(pole);
@@ -609,7 +700,7 @@
             const cx = bx;
             const cz = bz + dz;
             if (isClearOfRoads(cx, cz, w / 2, d / 2)) {
-              const bldg = createModernBuilding(w, h, d, bIndex + subIdx);
+              const bldg = createRealisticBuilding(w, h, d, bIndex + subIdx);
               bldg.position.set(cx, 0, cz);
               worldGroup.add(bldg);
               buildingColliders.push({ x: cx, z: cz, hw: w / 2, hd: d / 2 });
@@ -620,7 +711,7 @@
             const w1 = 18, d1 = 22, h1 = 12;
             const x1 = bx - 13, z1 = bz;
             if (isClearOfRoads(x1, z1, w1 / 2, d1 / 2)) {
-              const cafe = createModernBuilding(w1, h1, d1, bIndex, cafeTex);
+              const cafe = createRealisticBuilding(w1, h1, d1, bIndex, cafeTex);
               cafe.position.set(x1, 0, z1);
               worldGroup.add(cafe);
               buildingColliders.push({ x: x1, z: z1, hw: w1 / 2, hd: d1 / 2 });
@@ -630,7 +721,7 @@
             const w2 = 18, d2 = 22, h2 = 13;
             const x2 = bx + 13, z2 = bz;
             if (isClearOfRoads(x2, z2, w2 / 2, d2 / 2)) {
-              const aptek = createModernBuilding(w2, h2, d2, bIndex + 1, pharmacyTex);
+              const aptek = createRealisticBuilding(w2, h2, d2, bIndex + 1, pharmacyTex);
               aptek.position.set(x2, 0, z2);
               worldGroup.add(aptek);
               buildingColliders.push({ x: x2, z: z2, hw: w2 / 2, hd: d2 / 2 });
@@ -640,7 +731,7 @@
           if (buildingColliders.length < 375) {
             const w = 32, d = 42, h = 20;
             if (isClearOfRoads(bx, bz, w / 2, d / 2)) {
-              const school = createModernBuilding(w, h, d, bIndex, schoolTex);
+              const school = createRealisticBuilding(w, h, d, bIndex, schoolTex);
               school.position.set(bx, 0, bz);
               worldGroup.add(school);
               buildingColliders.push({ x: bx, z: bz, hw: w / 2, hd: d / 2 });
@@ -652,7 +743,7 @@
             const w = 11, d = 12, h = 7.0;
             const cx = bx + ox, cz = bz + oz;
             if (isClearOfRoads(cx, cz, (w + 10) / 2, (d + 10) / 2)) {
-              const cot = createCottageWithFence(w, h, d, bIndex + cIdx);
+              const cot = createRealisticCottage(w, h, d, bIndex + cIdx);
               cot.position.set(cx, 0, cz);
               worldGroup.add(cot);
               buildingColliders.push({ x: cx, z: cz, hw: (w + 10) / 2, hd: (d + 10) / 2 });
@@ -867,7 +958,7 @@
       if (performance && performance.memory && performance.memory.usedJSHeapSize) {
         return Math.round(performance.memory.usedJSHeapSize / (1024 * 1024));
       }
-      return Math.round(90 + worldGroup.children.length * 0.28);
+      return Math.round(92 + worldGroup.children.length * 0.28);
     }
 
     const dayDurationSec = 360;
@@ -953,6 +1044,10 @@
       sun.intensity = 0.22 + daylight * 1.15;
       ambient.intensity = 0.24 + daylight * 0.55;
       sun.position.set(Math.cos(frac * Math.PI * 2) * 140, Math.max(15, daylight * 165), 80);
+
+      sharedShaderUniforms.uSunDir.value.copy(sun.position).normalize();
+      sharedShaderUniforms.uDaylight.value = daylight;
+      sharedShaderUniforms.uHorizonTint.value.copy(skyColor);
 
       const isNight = daylight < 0.42;
       if (playerCar.userData.headlight) {
